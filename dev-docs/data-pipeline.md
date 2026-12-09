@@ -10,7 +10,7 @@
 - `spells.tsv`: the community spell spreadsheet from https://github.com/sturlabragason/pathfinder_spells. It adds about 700 later-book spells.
 - `aon/`: cached Archives of Nethys pages. `tools/aon_archetypes.py` (Ninja, Samurai and Antipaladin archetypes) and `tools/aon_races.py` (the non-core races' standard racial traits) fetch only what is not cached, then write `data/aon_archetypes.json` and `data/aon_race_traits.json` (committed), which `build_data.py` merges.
 
-Hand-typed entries are in `tools/extra_entries.py` and `tools/extra_drawbacks.py`.
+Hand-typed entries are in `tools/extra_entries.py` and `tools/extra_drawbacks.py`. Spells that neither source has (later Player Companions) are typed into `tools/extra_spells.py` in the spreadsheet's columns; they take the last ids in list order, so add new ones at the end.
 
 ## Output
 

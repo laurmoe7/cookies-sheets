@@ -151,6 +151,21 @@ class Drawbacks(unittest.TestCase):
         self.assertEqual((entries[1]['sub'], entries[1]['name'], entries[1]['source'], entries[1]['html']), ('Drawback', 'Anxious', 'Q', '<p>B.</p>'))
 
 
+    def test_typed_in_spells(self):
+        import json
+        from build_data import merge_extra_spells
+        import extra_spells
+        names = [r['name'] for r in extra_spells.SPELLS]
+        self.assertEqual(len(names), len(set(names)), 'no name twice')
+        entries = [dict(cat='Spell', sub='x', name='Life Shield', source='x', html='', meta='{}')]
+        self.assertEqual(merge_extra_spells(entries), len(names) - 1, 'a spell already there is skipped')
+        entries = []
+        merge_extra_spells(entries)
+        life = next(e for e in entries if e['name'] == 'Life Shield')
+        self.assertEqual(json.loads(life['meta'])['levels']['Paladin'], 2, 'Life Shield is on the paladin list at 2nd level')
+        self.assertEqual(life['late'], 2, 'ids after every other entry, so no id moves')
+
+
 class GrantedSpells(unittest.TestCase):
     NAMES = {n.lower(): n for n in ["Burning Hands", "Produce Flame", "Identify", "Cat's Grace, Mass", "Elemental Body IV",
                                     "Summon Monster V", "Geas/Quest", "Blindness/Deafness", "Protection From Evil",

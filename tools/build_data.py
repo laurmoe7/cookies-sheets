@@ -22,6 +22,7 @@ import equipment
 import extra_classes
 import extra_drawbacks
 import extra_entries
+import extra_spells
 import racetraits
 import fcb
 import grants
@@ -466,22 +467,40 @@ def merge_tsv_spells(entries):
                     meta.setdefault('levels', {}).setdefault(c, l)
                 existing['meta'] = json.dumps(meta)
                 continue
-            school = r['school'] + (f' ({r["subschool"]})' if r['subschool'] else '') + \
-                (f' [{r["descriptor"]}]' if r['descriptor'] else '')
-            rows = [('School', school), ('Level', r['spell_level']), ('Casting Time', r['casting_time']),
-                    ('Components', r['components']), ('Range', r['range']), ('Area', r['area']),
-                    ('Effect', r['effect']), ('Target', r['targets']), ('Duration', r['duration']),
-                    ('Saving Throw', r['saving_throw']), ('Spell Resistance', r['spell_resistence'])]
-            stat = '<dl class="stat">' + ''.join(f'<dt>{k}</dt><dd>{html.escape(v)}</dd>' for k, v in rows if v) + '</dl>'
-            body = r.get('description_formated') or f'<p>{html.escape(r.get("description", ""))}</p>'
-            meta = dict(school=r['school'], subschool=r['subschool'], descriptor=r['descriptor'], levels=levels,
-                        casting_time=r['casting_time'], components=r['components'], range=r['range'],
-                        duration=r['duration'], save=r['saving_throw'], sr=r['spell_resistence'])
-            entries.append(dict(cat='Spell', sub=r['school'], name=r['name'], source=r['source'],
-                                summary=(r.get('short_description') or '').strip(), html=stat + body,
-                                meta=json.dumps(meta), text=clean(body)))
+            entries.append(spell_entry(r))
             by_name[norm(r['name'])] = entries[-1]
             added += 1
+    return added
+
+
+def spell_entry(r):
+    """A Spell entry from a row with the spreadsheet's column names (spells.tsv or tools/extra_spells.py). Pure (tested)."""
+    school = r['school'] + (f' ({r["subschool"]})' if r['subschool'] else '') + \
+        (f' [{r["descriptor"]}]' if r['descriptor'] else '')
+    rows = [('School', school), ('Level', r['spell_level']), ('Casting Time', r['casting_time']),
+            ('Components', r['components']), ('Range', r['range']), ('Area', r['area']),
+            ('Effect', r['effect']), ('Target', r['targets']), ('Duration', r['duration']),
+            ('Saving Throw', r['saving_throw']), ('Spell Resistance', r['spell_resistence'])]
+    stat = '<dl class="stat">' + ''.join(f'<dt>{k}</dt><dd>{html.escape(v)}</dd>' for k, v in rows if v) + '</dl>'
+    body = r.get('description_formated') or f'<p>{html.escape(r.get("description", ""))}</p>'
+    meta = dict(school=r['school'], subschool=r['subschool'], descriptor=r['descriptor'], levels=parse_level_text(r['spell_level']),
+                casting_time=r['casting_time'], components=r['components'], range=r['range'],
+                duration=r['duration'], save=r['saving_throw'], sr=r['spell_resistence'])
+    return dict(cat='Spell', sub=r['school'], name=r['name'], source=r['source'],
+                summary=(r.get('short_description') or '').strip(), html=stat + body,
+                meta=json.dumps(meta), text=clean(body))
+
+
+def merge_extra_spells(entries, extra=None):
+    """Hand-typed spells (tools/extra_spells.py), after every other entry and in list order, so no other id moves; names already there are skipped."""
+    have = {norm(e['name']) for e in entries if e['cat'] == 'Spell'}
+    added = 0
+    for i, r in enumerate(extra_spells.SPELLS if extra is None else extra):
+        if norm(r['name']) in have:
+            continue
+        entries.append(dict(spell_entry(r), late=2, order=i))
+        have.add(norm(r['name']))
+        added += 1
     return added
 
 
@@ -709,7 +728,8 @@ def write_db(entries):
     ''')
     # Characters save entry ids, so entries added later (`late`) get the ids after all the others: adding one
     # must not move the id of anything that was already there.
-    entries.sort(key=lambda e: (bool(e.get('late')), e['cat'], e['name'].lower()))
+    # Hand-typed spells (late=2) come after even those, in the order of their list, so a new one is always the last id.
+    entries.sort(key=lambda e: (int(e.get('late') or 0), e.get('order', 0), e['cat'], e['name'].lower()))
     for i, e in enumerate(entries, 1):
         db.execute('insert into entries values (?,?,?,?,?,?,?,?)',
                    (i, e['cat'], e['sub'], e['name'], e['source'], e['summary'], e['html'], e['meta']))
@@ -746,6 +766,7 @@ def main():
     print('added', merge_aon_archetypes(entries), 'archetypes from Archives of Nethys')
     print('added', merge_aon_race_traits(entries), 'standard racial traits from Archives of Nethys')
     print('added', merge_extra_entries(entries), 'hand-typed entries')
+    print('added', merge_extra_spells(entries), 'hand-typed spells')
     print('drawbacks tagged:', tag_drawbacks(entries))
     print('alternate racial traits tagged:', tag_racial_traits(entries))
     gear_list = equipment.build(books)
