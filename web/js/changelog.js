@@ -25,7 +25,7 @@ export const CHANGELOG = [
       'Roll window: a “Mounted charge” tick on a lance’s damage roll doubles it, or triples it with Spirited Charge or Supreme Charge (which double other melee weapons). It adds up with a crit: ×3 and triple make ×5.',
       'Roll window: Horde Charge and Improved Charging Hurler add their +2 on a damage roll.',
       'Weapons: a little more room between a weapon’s attack bonus and its Full button.',
-      'Cookie: click his speech bubble to make it go away. He takes it personally and flips you off.',
+      'Cookie: click his speech bubble to make it go away. He takes it personally and flips you off, silently.',
       'Sounds: a fifth built-in damage sound (a turtle in love). Switch it off in Options, Sound, like the others.',
     ],
   },

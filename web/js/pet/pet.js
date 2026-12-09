@@ -181,32 +181,9 @@ const FLIP_SVG = '<svg viewBox="-12 -8 64 72" width="100%" height="100%" aria-hi
 const FLIP_MS = 2600; // keep in step with the cookie-flip animations in pet.css
 let flipTimers = [];
 
-/** A wet blown raspberry (only when "Cookie's squawks" is on): a buzzing low note that flutters, then dies off. */
-function raspberry() {
-  if (!options().cookieSound || volume() === 0) return;
-  try {
-    audio ||= new AudioContext();
-    const t = audio.currentTime, len = 0.55;
-    const o = audio.createOscillator(), lfo = audio.createOscillator(), depth = audio.createGain(), g = audio.createGain(), lp = audio.createBiquadFilter();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(118, t);
-    o.frequency.exponentialRampToValueAtTime(82, t + len);
-    lfo.type = 'square'; lfo.frequency.setValueAtTime(28, t); // the lips flapping
-    depth.gain.value = 0.5;
-    lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 4;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.11 * volume(), t + 0.03);
-    g.gain.setValueAtTime(0.11 * volume(), t + len * 0.7);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    lfo.connect(depth).connect(g.gain);
-    o.connect(lp).connect(g).connect(audio.destination);
-    o.start(t); lfo.start(t); o.stop(t + len + 0.02); lfo.stop(t + len + 0.02);
-  } catch { /* no audio available */ }
-}
-
 /**
  * You dismissed his speech bubble, so he flips you off: squints and winds up, shoves the wing at you (it swells as if coming
- * through the screen) with a raspberry, pumps it twice while grinning, winks, and pulls it back.
+ * through the screen), pumps it twice while grinning, winks, and pulls it back.
  */
 function flipOff() {
   if (!options().cookie) return;
@@ -218,7 +195,7 @@ function flipOff() {
   pose('sneer', FLIP_MS);
   pet.classList.add('flipping');
   prop('flip', FLIP_MS, {}, FLIP_SVG);
-  at(300, () => { pose('gloat', FLIP_MS); raspberry(); });
+  at(300, () => pose('gloat', FLIP_MS)); // silent: no sound with it
   at(1750, () => pose('wink', FLIP_MS));
   at(FLIP_MS, () => { pet.classList.remove('flipping'); face('smug'); });
 }
