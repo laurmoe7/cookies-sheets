@@ -258,7 +258,11 @@ export function compute(c, classesByName, opts = {}) {
 
   // ---- encumbrance ----
   let weight = 0;
-  for (const g of c.gear) weight += num(g.weight) * (g.qty === '' || g.qty == null ? 1 : num(g.qty));
+  const rowOf = new Map(c.weapons.filter(w => w.gearUid).map(w => [w.gearUid, w]));
+  for (const g of c.gear) { // an inventory weapon weighs what its material makes it (a mithral sword half): the material is set on its attack row
+    const row = g.uid && rowOf.get(g.uid);
+    weight += num(g.weight) * (g.qty === '' || g.qty == null ? 1 : num(g.qty)) * (row ? weaponFx(row).weightMult : 1);
+  }
   for (const a of c.armor) weight += num(a.weight) * armorFx(a).weightMult;
   const carried = new Set(c.gear.map(g => g.uid).filter(Boolean));
   for (const w of c.weapons) if (!carried.has(w.gearUid)) weight += num(w.weight) * weaponFx(w).weightMult; // a row linked to an inventory item weighs nothing more
@@ -395,7 +399,7 @@ export function compute(c, classesByName, opts = {}) {
     const dmgBonus = strDmg + num(w.enh) + condDmg + fx.dmgPenalty + num(w.dmgMisc) + specDmg + (ranged ? rangedDmg.total : meleeDmg.total) + scaled;
     const atkBuffs = stackParts(listOf('attack', ranged ? 'ranged' : 'melee'));
     bd[`weapons.${d.weapons.length}.attack`] = parts({ label: 'Base attack bonus', value: bab }, { label: ABIL_SHORT[abil] + ' modifier', value: M(abil) }, { label: `Size (${size})`, value: sz.ac }, { label: 'Weapon enhancement', value: num(w.enh) }, { label: 'Masterwork', value: fx.atkMasterwork }, { label: 'Bane (enhancement against its type)', value: condAtk }, { label: 'Misc (attack)', value: num(w.misc) }, { label: 'Weapon Focus', value: focusAtk }, atkBuffs);
-    bd[`weapons.${d.weapons.length}.damage`] = parts({ label: mult === 1 ? ABIL_SHORT[dAb] + ' modifier' : mult === 0 ? ABIL_SHORT[dAb] + ' modifier (not added)' : `${ABIL_SHORT[dAb]} modifier (${mult === 1.5 ? 'x1.5, two-handed' : mult === 0.5 ? 'x0.5, off-hand' : 'x' + mult})`, value: strDmg }, { label: 'Weapon enhancement', value: num(w.enh) }, { label: 'Bane (enhancement against its type)', value: condDmg }, { label: 'Material (alchemical silver)', value: fx.dmgPenalty }, { label: 'Misc (damage)', value: num(w.dmgMisc) }, { label: 'Weapon Specialization', value: specDmg }, stackParts((ranged ? listOf('damage', 'rangedDamage') : listOf('damage', 'meleeDamage')).filter(m => !m.scale)), ranged ? [] : stackParts(listOf('damage', 'meleeDamage').filter(m => m.scale)), // Power Attack by name, then what two hands or the off hand change
+    bd[`weapons.${d.weapons.length}.damage`] = parts({ label: mult === 1 ? ABIL_SHORT[dAb] + ' modifier' : mult === 0 ? ABIL_SHORT[dAb] + ' modifier (not added)' : `${ABIL_SHORT[dAb]} modifier (${mult === 1.5 ? 'x1.5, two-handed' : mult === 0.5 ? 'x0.5, off-hand' : 'x' + mult})`, value: strDmg }, { label: 'Weapon enhancement', value: num(w.enh) }, { label: 'Bane (enhancement against its type)', value: condDmg }, { label: `Material: ${(fx.material || 'special').toLowerCase()}`, value: fx.dmgPenalty }, { label: 'Misc (damage)', value: num(w.dmgMisc) }, { label: 'Weapon Specialization', value: specDmg }, stackParts((ranged ? listOf('damage', 'rangedDamage') : listOf('damage', 'meleeDamage')).filter(m => !m.scale)), ranged ? [] : stackParts(listOf('damage', 'meleeDamage').filter(m => m.scale)), // Power Attack by name, then what two hands or the off hand change
       { label: mult === 1.5 ? 'Two-handed (x1.5 on those)' : 'Off-hand (x0.5 on those)', value: scaled - meleeDmgScaled.total });
     // Critical hits: the threat range (doubled by keen or Improved Critical) and the multiplier come from the Crit box.
     const cr = parseCrit(w.crit);

@@ -89,11 +89,34 @@ test('abilities need a +1 enhancement and the total is capped at +10', () => {
   assert.match(weaponFx({ enh: 0, fx: [{ id: 'flaming' }] }).warn, /at least a \+1/);
   assert.match(weaponFx({ enh: 5, fx: [{ id: 'vorpal' }, { id: 'speed' }] }).warn, /above \+10/, '5 + 5 + 3 = 13');
   assert.equal(weaponFx({ enh: 5, fx: [{ id: 'vorpal' }] }).warn, '', '+10 is allowed');
-  assert.equal(weaponFx({ enh: 1, fx: [{ id: 'flaming' }, { id: 'keen' }], material: 'adamantine' }).summary, '+3 flaming keen · adamantine');
+  assert.equal(weaponFx({ enh: 1, fx: [{ id: 'flaming' }, { id: 'keen' }], material: 'adamantine' }).summary, '+1 flaming keen · adamantine', 'named by its +1 (flaming and keen only price it as a +3)');
+  assert.equal(weaponFx({ enh: 1, fx: [{ id: 'keen' }] }).summary, '+1 keen', 'a +1 keen weapon stays +1 keen');
+  assert.equal(weaponFx({ enh: 1, fx: [{ id: 'keen' }] }).enhEffective, 2, 'priced as +1 + 1 (keen)');
 });
 test('the breakdown still adds up with bane and silver', () => {
   const c = hero(sword({ enh: 1, material: 'silver', fx: [{ id: 'bane', on: true }] }));
   const d = calc(c);
   assert.equal(sumOf(d.bd['weapons.0.damage']), d.weapons[0].dmgBonus, 'Str 3 + 1 + 2 - 1 = 5');
   assert.equal(sumOf(d.bd['weapons.0.attack']), d.weapons[0].attack);
+});
+test('a +1 keen sword attacks and hits at +1, not +2', () => {
+  const plain = calc(hero(sword())).weapons[0], keen = calc(hero(sword({ enh: 1, fx: [{ id: 'keen' }] }))).weapons[0];
+  assert.equal(keen.attack - plain.attack, 1, '+1 enhancement only; keen adds no bonus');
+  assert.equal(keen.dmgBonus - plain.dmgBonus, 1);
+});
+test('silver takes −1 damage only on a piercing or slashing weapon; bone and gold take −2 on any', () => {
+  const dmg = w => calc(hero(sword(w))).weapons[0].dmgBonus, base = dmg({});
+  assert.equal(dmg({ material: 'silver', type: 'S' }) - base, -1, 'slashing silver: −1');
+  assert.equal(dmg({ material: 'silver', type: 'B or P' }) - base, -1, 'B or P can pierce: −1');
+  assert.equal(dmg({ material: 'silver', type: 'B' }) - base, 0, 'a silver mace: no penalty');
+  assert.equal(dmg({ material: 'bone', type: 'B' }) - base, -2, 'bone: −2 on any weapon');
+  assert.equal(dmg({ material: 'gold', type: 'S' }) - base, -2, 'gold: −2');
+  const parts = calc(hero(sword({ material: 'silver', type: 'S' }))).bd['weapons.0.damage'];
+  assert.ok(parts.some(p => p.label === 'Material: silver (alchemical)' && p.value === -1));
+});
+test('fire-forged steel and greenwood count as masterwork: +1 to attack', () => {
+  const atk = w => calc(hero(sword(w))).weapons[0].attack;
+  assert.equal(atk({ material: 'fireforged' }) - atk({}), 1);
+  assert.equal(atk({ material: 'greenwood' }) - atk({}), 1);
+  assert.equal(atk({ material: 'bronze' }) - atk({}), 0, 'bronze is ordinary');
 });

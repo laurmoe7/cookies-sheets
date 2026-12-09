@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { weaponFromTemplate, armorFromTemplate, filterTemplates, blankWeapon, blankArmor, weaponTemplateFor, inventoryWeapons, attackFor, gearFor, addAttackFromGear, addGearFromAttack, setWeaponPlus, linkByName, armorTemplateFor, armorFromGear, moveGearToArmor, setArmorPlus, isPlainArmor, withPlus } from '../web/js/equipment.js';
+import { weaponFromTemplate, armorFromTemplate, filterTemplates, blankWeapon, blankArmor, weaponTemplateFor, inventoryWeapons, attackFor, gearFor, addAttackFromGear, addGearFromAttack, setWeaponPlus, linkByName, armorTemplateFor, armorFromGear, moveGearToArmor, setArmorPlus, isPlainArmor, withPlus, materialFromName } from '../web/js/equipment.js';
 import { rootPath, make, calc } from './helpers.mjs';
 
 const data = JSON.parse(readFileSync(rootPath + 'data/equipment.json', 'utf-8'));
@@ -193,4 +193,24 @@ test('armor in the inventory: +N, and which added items go with the armor', () =
   assert.equal(isPlainArmor({ name: 'Celestial Armor', hint: 'armor' }, data.armor), true, 'the compendium files it as armor');
   assert.equal(isPlainArmor({ name: 'Leather Pouch' }, data.armor), false, 'only an exact armor name, not one that contains "leather"');
   assert.equal(isPlainArmor({ name: 'Rope' }, data.armor), false);
+});
+test('inventory weapons: a special material and masterwork in the name are set on the attack row', () => {
+  assert.deepEqual(materialFromName('+1 Cold Iron Longsword'), { material: 'coldiron', mw: true }, 'a +1 weapon is masterwork');
+  assert.deepEqual(materialFromName('Silver Dagger, Masterwork'), { material: 'silver', mw: true });
+  assert.deepEqual(materialFromName('Elysian Bronze Longsword'), { material: 'elysianbronze', mw: false }, 'not plain bronze');
+  assert.deepEqual(materialFromName('Fire-Forged Steel Battleaxe'), { material: 'fireforged', mw: false });
+  assert.deepEqual(materialFromName('Longsword'), { material: '', mw: false });
+  assert.equal(weaponTemplateFor('Fire-Forged Steel Battleaxe', data.weapons)?.name, 'Battleaxe');
+  const c = make({ levels: ['Fighter'] });
+  c.gear = [{ name: 'Cold Iron Longsword', qty: 1, weight: 4 }];
+  const row = c.weapons[addAttackFromGear(c, c.gear[0], weaponTemplateFor(c.gear[0].name, data.weapons))];
+  assert.equal(row.material, 'coldiron');
+});
+test('inventory weapons: a linked mithral weapon weighs half in the inventory', () => {
+  const c = make({ levels: ['Fighter'] });
+  c.gear = [{ name: 'Longsword', qty: 1, weight: 4 }, { name: 'Rope', qty: 1, weight: 10 }];
+  addAttackFromGear(c, c.gear[0], weaponTemplateFor('Longsword', data.weapons));
+  assert.equal(calc(c).encumbrance.weight, 14, 'longsword 4 + rope 10');
+  c.weapons[0].material = 'mithral';
+  assert.equal(calc(c).encumbrance.weight, 12, 'mithral longsword 4 / 2 = 2, + rope 10');
 });

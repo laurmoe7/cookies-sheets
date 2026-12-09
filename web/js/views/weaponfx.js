@@ -26,11 +26,12 @@ export function wireWeaponFx(body, c) {
   });
 }
 
-function editWeaponFx(i) {
+/** The enchantment window for attack row `i`; resolves when it closes. Also opened from a weapon's panel in the inventory. */
+export function editWeaponFx(i) {
   const c = state.char, w = c.weapons[i];
-  if (!w) return;
+  if (!w) return Promise.resolve();
   w.fx ||= [];
-  modal(`${w.name || 'Weapon'}: enchantments`, body => {
+  return modal(`${w.name || 'Weapon'}: enchantments`, body => {
     const draw = () => {
       const fx = weaponFx(w), mat = MATERIAL_BY_ID[w.material || ''];
       const has = id => w.fx.some(f => f.id === id);
@@ -45,7 +46,7 @@ function editWeaponFx(i) {
         ${mat.note ? `<p class="small muted">${esc(mat.note)}${mat.weight ? ' The weight in the table is halved when carried.' : ''}</p>` : ''}
         <h4 style="margin:10px 0 4px">Special abilities</h4>
         <div class="wfx-grid">${ABILITIES.map(a => `<label class="wfx-ab" title="${esc(a.note || (a.dice ? `+${a.dice} ${a.type || ''} damage on a hit` : a.condDice ? `+${a.condDice} against the right target` : ''))}"><input type="checkbox" data-fx="${a.id}" ${has(a.id) ? 'checked' : ''}> ${esc(a.name)} <span class="muted">+${a.plus}</span></label>`).join('')}</div>
-        <p class="small" style="margin-top:10px"><b>${esc(fx.summary || 'No enchantments')}</b> ${fx.warn ? `<span class="bad">${esc(fx.warn)}</span>` : ''}</p>
+        <p class="small" style="margin-top:10px"><b>${esc(fx.summary || 'No enchantments')}</b>${fx.enhEffective > (+w.enh || 0) && +w.enh > 0 ? ` <span class="muted">(its abilities price it as a +${fx.enhEffective} weapon; it still adds +${+w.enh} to attack and damage)</span>` : ''} ${fx.warn ? `<span class="bad">${esc(fx.warn)}</span>` : ''}</p>
         <p class="small muted">The conditional abilities (holy, bane...) get a switch under the weapon’s name. Extra dice from enchantments are added to the damage roll but are not multiplied on a critical hit. Bursts and thundering add their own dice on a critical hit.</p>
       </div>`;
     };

@@ -50,7 +50,18 @@ export function filterTemplates(list, q = '', pick = null) {
 // ---- inventory weapons and the Weapons & Attacks table ----
 // An inventory item and its attack row are linked by a shared id: the item's `uid`, the row's `gearUid`. The row then carries no weight of its own (calc.js).
 
-const MATERIAL_WORDS = /\b(masterwork|mwk|cold iron|alchemical silver|silver|silvered|adamantine|mithral|darkwood|dragonhide|bronze|obsidian|bone|stone|wooden)\b/g;
+const MATERIAL_WORDS = /\b(masterwork|mwk|cold iron|alchemical silver|silver|silvered|adamantine|mithral|darkwood|dragonhide|elysian bronze|bronze|obsidian|bone|stone|wooden|blood crystal|(fire|frost)[ -]forged( steel)?|greenwood|living steel|viridium|whipwood|wyroot)\b/g;
+
+/** Special materials a weapon's name can carry, longest first, and their weaponfx.js MATERIALS ids. */
+const NAME_MATERIALS = [['elysian bronze', 'elysianbronze'], ['cold iron', 'coldiron'], ['blood crystal', 'bloodcrystal'], ['fire forged', 'fireforged'], ['frost forged', 'frostforged'],
+  ['living steel', 'livingsteel'], ['adamantine', 'adamantine'], ['silvered', 'silver'], ['silver', 'silver'], ['mithral', 'mithral'], ['darkwood', 'darkwood'], ['greenwood', 'greenwood'],
+  ['viridium', 'viridium'], ['whipwood', 'whipwood'], ['wyroot', 'wyroot'], ['obsidian', 'obsidian'], ['bronze', 'bronze'], ['bone', 'bone'], ['stone', 'stone']];
+/** The special material and masterwork a weapon's name says: "+1 Cold Iron Longsword" → { material: 'coldiron', mw: true }. */
+export function materialFromName(name) {
+  const n = ' ' + String(name || '').toLowerCase().replace(/[^a-z0-9+]+/g, ' ') + ' ';
+  const hit = NAME_MATERIALS.find(([w]) => n.includes(' ' + w + ' '));
+  return { material: hit ? hit[1] : '', mw: /\b(masterwork|mwk)\b/.test(n) || plusIn(name) > 0 };
+}
 /** A weapon name reduced to what identifies its kind: "+1 Cold Iron Longsword" → "longsword". */
 export const weaponKey = n => String(n || '').toLowerCase().replace(/\+\s*\d+/g, ' ').replace(/\(.*?\)/g, ' ').replace(MATERIAL_WORDS, ' ').replace(/[^a-z]+/g, ' ').trim();
 
@@ -99,7 +110,7 @@ export function addAttackFromGear(c, g, tpl, size = 'Medium', finesse = false) {
   const have = attackFor(c, g);
   g.uid ||= newUid();
   if (have >= 0) { c.weapons[have].gearUid = g.uid; return have; }
-  c.weapons.push({ ...weaponFromTemplate(tpl, size, finesse), name: g.name || tpl.name, enh: plusIn(g.name), gearUid: g.uid, ...(g.id ? { id: g.id } : {}) });
+  c.weapons.push({ ...weaponFromTemplate(tpl, size, finesse), name: g.name || tpl.name, enh: plusIn(g.name), ...materialFromName(g.name), gearUid: g.uid, ...(g.id ? { id: g.id } : {}) });
   return c.weapons.length - 1;
 }
 

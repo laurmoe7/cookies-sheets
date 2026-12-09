@@ -33,7 +33,8 @@ import { abilityRollWindow } from '../roller.js';
 import { itemSpellOf } from '../itemspell.js';
 import { rollItemSpell, rollable } from './itemroll.js';
 import { currentOf } from '../resources.js';
-import { weaponFxRow, wireWeaponFx } from './weaponfx.js';
+import { weaponFxRow, wireWeaponFx, editWeaponFx } from './weaponfx.js';
+import { weaponFx } from '../weaponfx.js';
 import { editArmorFx } from './armorfx.js';
 import { armorFx } from '../armorfx.js';
 import { paperDollCard, wirePaperDoll } from './paperdoll.js';
@@ -1461,9 +1462,13 @@ function renderItemActions() {
   if (!g) { it.el.innerHTML = ''; return; }
   const p = k => `gear.${it.i}.${k}`;
   const fx = g.effects || [], sug = suggestEffects(g.name), pluses = plusOptions(g.name, g.value), cur = plusOf(g.name);
-  const wtpl = weaponTemplateFor(g.name, weaponTemplates()), atk = wtpl ? attackFor(c, g) : -1;
-  const weaponRow = !wtpl ? '' : `<div class="wide item-weapon"><div class="row plus-row">${atk >= 0 ? '<span class="small">⚔ In <b>Weapons &amp; Attacks</b> (Overview)</span>'
-    : `<button class="btn small" data-item-attack title="Add an attack row for it on the Overview (${esc(wtpl.name)})">⚔ Add to attacks</button>`}<span class="grow"></span>${plusButtons([0, 1, 2, 3, 4, 5].map(n => ({ plus: n, title: n ? `A +${n} weapon: +${n} to attack and damage` : 'No enhancement bonus' })), atk >= 0 ? num(c.weapons[atk].enh) : plusOf(g.name), 'data-weapon-plus')}</div></div>`;
+  // A weapon: one we know by name, or one linked to an attack row (a blank weapon added with ＋ Weapon)
+  const wtpl = weaponTemplateFor(g.name, weaponTemplates()), linkedAtk = g.uid ? c.weapons.findIndex(w => w.gearUid === g.uid) : -1;
+  const atk = linkedAtk >= 0 ? linkedAtk : wtpl ? attackFor(c, g) : -1;
+  const wfx = atk >= 0 ? weaponFx(c.weapons[atk]) : null;
+  const weaponRow = !wtpl && atk < 0 ? '' : `<div class="wide item-weapon"><div class="row plus-row">${atk >= 0 ? '<span class="small">⚔ In <b>Weapons &amp; Attacks</b> (Overview)</span>'
+    : `<button class="btn small" data-item-attack title="Add an attack row for it on the Overview (${esc(wtpl.name)})">⚔ Add to attacks</button>`}<span class="grow"></span>${plusButtons([0, 1, 2, 3, 4, 5].map(n => ({ plus: n, title: n ? `A +${n} weapon: +${n} to attack and damage` : 'No enhancement bonus' })), atk >= 0 ? num(c.weapons[atk].enh) : plusOf(g.name), 'data-weapon-plus')}</div>
+    <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" data-item-wfx title="Masterwork, special material (silver, cold iron, adamantine...) and special abilities (keen, flaming...)">✦ Enchant</button><span class="small ${wfx?.summary ? '' : 'muted'}">${esc(wfx?.summary || 'No enchantments or special material')}</span>${wfx?.warn ? ` <span class="bad small" title="${esc(wfx.warn)}">⚠</span>` : ''}</div></div>`;
   const asArmor = !wtpl && armorFromGear(g, equipTemplates()?.armor) ? `<div class="wide"><button class="btn small" data-item-armor title="Move it to your armor, with the book's numbers, so it counts toward your AC">🛡 Use as armor</button></div>` : '';
   it.el.innerHTML = `<div class="item-actions">
     ${g.id ? '' : `<label class="wide"><span>Name</span><input data-item-name value="${esc(g.name || '')}" placeholder="Item name"></label>`}
@@ -1488,6 +1493,8 @@ function renderItemActions() {
   if (g.id && body) body.insertAdjacentHTML('beforeend', `<div class="item-foot"><label class="small muted">Your notes</label><textarea data-bind="${p('notes')}" rows="5" placeholder="Anything to remember about it">${esc(g.notes || '')}</textarea></div>`);
   it.el.onchange = e => {
     if (!e.target.matches('[data-item-name]')) return;
+    const row = g.uid && c.weapons.find(w => w.gearUid === g.uid);
+    if (row && (row.name === g.name || row.name === 'New weapon')) row.name = e.target.value; // its attack row keeps the same name
     g.name = e.target.value;
     const gc = !g.charges && guessCharges(g.name);
     if (gc?.auto) { // "Wand of cure light wounds" typed in gets its 50 charges; "(23 charges)" in the name sets how many are left, then goes
@@ -1521,6 +1528,13 @@ function renderItemActions() {
       changed({ rerender: true });
       openArmor(ai);
       return;
+    }
+    if (e.target.closest('[data-item-wfx]')) { // the material and abilities live on the attack row, so it gets one first
+      let ai = attackFor(c, g);
+      if (ai < 0 && gearToAttack(c, it.i)) { ai = attackFor(c, g); changed({ rerender: true }); toast(`${g.name} is in Weapons & Attacks on the Overview too.`); }
+      if (ai < 0) return;
+      await editWeaponFx(ai);
+      renderItemActions(); return;
     }
     if (e.target.closest('[data-item-attack]')) {
       if (gearToAttack(c, it.i)) toast(`${g.name} is in Weapons & Attacks on the Overview.`);
@@ -1743,7 +1757,7 @@ function gear(body, c, d) {
   ${paperDollCard(c, d)}
   <section class="card span2">
     <div class="row"><h3 class="grow">Inventory</h3>
-      <button class="btn small ghost" data-sort-gear title="Put the inventory in alphabetical order">A–Z</button><button class="btn small" data-pick-item title="A magic item from the compendium (magic armor and shields go with your armor)">＋ Magic item</button><button class="btn small" data-add-armor title="Standard armor or a shield">＋ Armor/shield</button><button class="btn small" data-add="gear">＋ Item</button></div>
+      <button class="btn small ghost" data-sort-gear title="Put the inventory in alphabetical order">A–Z</button><button class="btn small" data-pick-item title="A magic item from the compendium (magic armor and shields go with your armor)">＋ Magic item</button><button class="btn small" data-add-weapon title="A standard weapon (it goes in Weapons & Attacks too), or a blank one">＋ Weapon</button><button class="btn small" data-add-armor title="Standard armor or a shield">＋ Armor/shield</button><button class="btn small" data-add="gear">＋ Item</button></div>
     ${c.armor.length || c.gear.length || compGear(c).length ? `<div class="sp-chips inv-chips">${c.armor.map((a, i) => {
       const ac = num(a.bonus) + num(a.enh), worn = !!a.equipped;
       return `<button class="sp-chip armor-chip ${isArmorActive(i) ? 'on' : ''} ${worn ? 'ready' : 'idle'}" data-armor-item="${i}" title="${worn ? 'Worn. ' : 'Not worn. '}Click for its numbers, +N and enchantments"><span class="sp-n">🛡 ${esc(a.name || (a.type === 'shield' ? 'Shield' : 'Armor'))}</span><span class="sp-s">AC +${ac}</span>${worn ? '<span class="pips"><i class="pip"></i></span>' : ''}</button>`;
@@ -1778,6 +1792,16 @@ function gear(body, c, d) {
   </section></div>`;
   wireCommon(body);
   $('[data-add-armor]', body).onclick = async () => { const n = c.armor.length; await addFromList('armor'); if (c.armor.length > n) openArmor(c.armor.length - 1); };
+  $('[data-add-weapon]', body).onclick = async () => { // the same list as on the Overview; the weapon goes in the inventory and the attacks, linked
+    const n = c.weapons.length;
+    await addFromList('weapon');
+    if (c.weapons.length === n) return;
+    const w = c.weapons[n];
+    if (!w.name) w.name = 'New weapon';
+    const gi = addGearFromAttack(c, w);
+    changed({ rerender: true });
+    openItem(gi);
+  };
   wirePaperDoll(body);
   equipTemplates(); // the armor list, to tell armor added to the inventory
   body.addEventListener('click', e => {

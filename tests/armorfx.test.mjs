@@ -59,7 +59,7 @@ test('fortification, spell resistance and energy resistance show in the worn sum
   assert.equal(wornFx([shirt({ equipped: false, fx: [{ id: 'sr19' }] })]).sr, 0, 'not worn');
 });
 test('the bonus total is capped at +10 and abilities that cost a bonus need a +1', () => {
-  assert.equal(armorFx(shirt({ enh: 1, fx: [{ id: 'fort75' }] })).summary, '+4 moderate fortification');
+  assert.equal(armorFx(shirt({ enh: 1, fx: [{ id: 'fort75' }] })).summary, '+1 moderate fortification', 'named by its +1, though moderate fortification (+3) prices it as a +4');
   assert.match(armorFx(shirt({ enh: 0, fx: [{ id: 'fort25' }] })).warn, /at least a \+1/);
   assert.match(armorFx(shirt({ enh: 5, fx: [{ id: 'reflecting' }, { id: 'sr19' }] })).warn, /above \+10/, '5 + 5 + 5 = 15 (reflecting is shield-only, but the sum is what is warned about)');
   assert.equal(armorFx(shirt({ enh: 1, fx: [{ id: 'res-cold' }] })).warn, '', 'energy resistance costs gold, not a bonus');

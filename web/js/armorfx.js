@@ -82,7 +82,7 @@ export function armorFx(a) {
     if (f.note && !f.skill && !f.resist && !f.dr && !f.sr && !f.fort) out.notes.push(`${f.name}: ${f.note}`);
   }
   const bits = [];
-  const head = enh || fx.some(f => f.plus) ? `+${total}` : '';
+  const head = enh ? `+${enh}` : ''; // named by its enhancement bonus: +1 moderate fortification, though it is priced as a +4
   const named = [head, fx.map(f => f.name.toLowerCase()).join(', ')].filter(Boolean).join(' ');
   if (named) bits.push(named);
   if (mat.id) bits.push(mat.name.toLowerCase());

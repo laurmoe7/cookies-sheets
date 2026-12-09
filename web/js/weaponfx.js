@@ -1,14 +1,29 @@
 // Weapon enchantments and special materials: what they add to attack, damage and critical hits. Pure, no DOM.
 // A weapon stores `mw` (masterwork), `material` (a MATERIALS id), `improvedCritical` and `fx` = [{id, on}] (an ABILITIES id; `on` matters for the conditional ones).
 
-/** Special materials. `mw`: counts as masterwork. `weight`: multiplier on the weight typed in. `dmg`: change to each damage roll. `bypass`: the DR it overcomes. */
+/** Special materials. `mw`: counts as masterwork. `weight`: multiplier on the weight typed in. `dmg`: change to each damage roll (`dmgPS`: only on a
+ * piercing or slashing weapon). `bypass`: the DR it overcomes. `fragile`: the fragile weapon quality. */
 export const MATERIALS = [
   { id: '', name: 'Ordinary' },
   { id: 'adamantine', name: 'Adamantine', mw: true, bypass: 'adamantine', note: 'Overcomes DR/adamantine and ignores hardness under 20. Counts as masterwork.' },
   { id: 'coldiron', name: 'Cold iron', bypass: 'cold iron', note: 'Overcomes DR/cold iron (fey, many demons).' },
-  { id: 'silver', name: 'Alchemical silver', dmg: -1, bypass: 'silver', note: 'Overcomes DR/silver (lycanthropes, many devils and undead). −1 damage per hit, never below 1.' },
+  { id: 'silver', name: 'Silver (alchemical)', dmg: -1, dmgPS: true, bypass: 'silver', note: 'Overcomes DR/silver (lycanthropes, many devils and undead). A piercing or slashing silver weapon takes −1 on damage, never below 1. Silversheen gives a weapon these properties for an hour.' },
   { id: 'mithral', name: 'Mithral', mw: true, weight: 0.5, bypass: 'silver', note: 'Half weight, overcomes DR/silver. Counts as masterwork.' },
   { id: 'darkwood', name: 'Darkwood', mw: true, weight: 0.5, note: 'Wooden weapons only: half weight. Counts as masterwork.' },
+  { id: 'bloodcrystal', name: 'Blood crystal', note: 'Piercing or slashing only: +1 damage against a target that is bleeding (not counted here). Half the weapon’s hit points.' },
+  { id: 'bone', name: 'Bone', dmg: -2, fragile: true, note: '−2 on damage, never below 1. Fragile, half hardness (a magic bone weapon is not fragile).' },
+  { id: 'bronze', name: 'Bronze', fragile: true, note: 'Light and one-handed weapons. Same damage as steel, but fragile.' },
+  { id: 'elysianbronze', name: 'Elysian bronze', note: '+1 damage against magical beasts and monstrous humanoids (multiplied on a crit), and after hurting one, +1 on attacks against its kind for 24 hours (not counted here).' },
+  { id: 'fireforged', name: 'Fire-forged steel', mw: true, note: 'After taking 10 or more fire damage, +1d4 fire damage for 2 rounds (1d6 for 4 rounds with fire-forged armor). Counts as masterwork.' },
+  { id: 'frostforged', name: 'Frost-forged steel', mw: true, note: 'After taking 10 or more cold damage, +1d4 cold damage for 2 rounds (1d6 for 4 rounds with frost-forged armor). Counts as masterwork.' },
+  { id: 'gold', name: 'Gold', dmg: -2, weight: 1.5, fragile: true, note: 'Light piercing or slashing weapons. −2 on damage, never below 1. Half again the weight, fragile.' },
+  { id: 'greenwood', name: 'Greenwood', mw: true, note: 'Wooden weapons only: heals itself while damp and in fertile soil. Counts as masterwork.' },
+  { id: 'livingsteel', name: 'Living steel', note: 'Repairs 2 hit points a day (1 if broken).' },
+  { id: 'obsidian', name: 'Obsidian', weight: 0.75, fragile: true, note: 'Light and one-handed piercing or slashing weapons. Three quarters the weight, fragile, half hardness.' },
+  { id: 'stone', name: 'Stone', weight: 0.75, fragile: true, note: 'Light and one-handed bludgeoning weapons, spears and arrowheads. Three quarters the weight, fragile, half hardness.' },
+  { id: 'viridium', name: 'Viridium', fragile: true, note: 'A hit gives leprosy (Fort DC 12 negates); a crit, greenblood oil (Fort DC 13). Fragile, half hardness.' },
+  { id: 'whipwood', name: 'Whipwood', note: 'Wooden or wooden-hafted weapons: +2 CMD against sunder, +5 hit points.' },
+  { id: 'wyroot', name: 'Wyroot', note: 'A confirmed crit stores a life point; a swift action turns it into 1 ki or arcane pool point.' },
 ];
 export const MATERIAL_BY_ID = Object.fromEntries(MATERIALS.map(m => [m.id, m]));
 
@@ -79,7 +94,7 @@ export function multiplyDice(expr, n) {
 
 /**
  * Everything a weapon's enchantments and material change. `w` is the saved weapon.
- * Returns { enhEffective, mw, atkMasterwork, dmgPenalty, weightMult, bypass, keen, speed, extras: [{label, dice, type}],
+ * Returns { enhEffective (the bonus it is priced as), mw, atkMasterwork, dmgPenalty, material (its name or ''), weightMult, bypass, keen, speed, extras: [{label, dice, type}],
  *   critExtras(mult) -> the same, conds: [{id, name, label, on, atk, dmg, dice}], summary, warn }
  */
 export function weaponFx(w) {
@@ -100,13 +115,16 @@ export function weaponFx(w) {
     }
   }
   const critExtras = mult => fx.filter(f => f.crit).map(f => ({ label: f.name, dice: multiplyDice(f.crit, Math.max(1, mult - 1)), type: f.ctype }));
+  // A weapon is named by its enhancement bonus: a +1 keen sword is "+1 keen", though keen prices it as a +2 (`enhEffective`).
   const bits = [];
-  if (enh || fx.length) bits.push(`+${total} ${fx.map(f => f.name.toLowerCase()).join(' ')}`.trim());
+  if (enh || fx.length) bits.push(`${enh ? '+' + enh : ''} ${fx.map(f => f.name.toLowerCase()).join(' ')}`.trim());
   if (mat.id) bits.push(mat.name.toLowerCase());
   else if (w.mw && !enh) bits.push('masterwork');
+  // Silver's −1 is on piercing and slashing weapons only: a type with P or S (or none typed in) takes it.
+  const ps = !w.type || /[PS]/i.test(String(w.type).replace(/\bor\b|\band\b/gi, ''));
   return {
     enhEffective: total, mw, atkMasterwork: !enh && mw ? 1 : 0,
-    dmgPenalty: mat.dmg || 0, weightMult: mat.weight || 1, bypass: mat.bypass || '',
+    dmgPenalty: mat.dmg && (!mat.dmgPS || ps) ? mat.dmg : 0, material: mat.id ? mat.name : '', weightMult: mat.weight || 1, bypass: mat.bypass || '',
     keen, speed, extras, critExtras, conds,
     summary: bits.join(' · '),
     warn: total > 10 ? `An enhancement bonus above +10 is not allowed (this is +${total}).` : fx.length && !enh ? 'Special abilities need at least a +1 enhancement bonus.' : '',
