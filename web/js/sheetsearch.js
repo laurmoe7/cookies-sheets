@@ -44,6 +44,7 @@ export function initSheetSearch() {
     if (!r) return;
     close();
     state.sheetTab = r.tab;
+    if (r.page !== undefined) state.customPage = r.page;
     go('sheet');
     // Some tabs (Companions) draw after loading data, so try again shortly.
     setTimeout(() => reveal(r.name, r.text), 80);

@@ -1,6 +1,7 @@
 import { ABILITIES, SKILLS } from './data.js';
 import { suggestEffects } from './itemfx.js';
 import { standardArmor } from './magicgear.js';
+import { normalizePages } from './custompages.js';
 
 export const MODEL_VERSION = 4; // 2: a prepared spell's "prepared" count is what is left to cast (casting uses one, resting gives them back)
 // 3: items saved with no bonuses get the ones suggestEffects now knows (skill items, belts and headbands for several abilities)
@@ -56,6 +57,7 @@ export function newCharacter() {
     quests: [], // {name, done, notes}
     lore: [], // {name, kind, notes}: places, factions, items
     quickNotes: '', // the Notes box at the bottom of the Overview tab
+    customPages: [], // the player's own pages for a campaign's house rules (Custom tab): {name, text, entries: [{name, tag, notes, perDay, used}]}; custompages.js
     itemBoxKeep: [], // 'item|target' pairs already settled when asked whether a worn item's bonus was also typed in a box (kept, or taken out): not asked again (views/itemboxes.js)
   };
 }
@@ -87,6 +89,7 @@ export function migrate(c) {
   for (const g of c.gear || []) { g.slot ??= ''; g.hint ??= ''; g.effects ||= []; g.charges ??= null; } // charges: see charges.js
   for (const w of c.weapons || []) w.dmgAbility ??= ''; // which ability adds to damage ('' = Strength; none for ranged weapons)
   for (const s of c.skills || []) s.notes ??= ''; // a note on each skill (Skills tab)
+  normalizePages(c); // a page with no list of entries, or an entry missing a field
   c.money = { ...base.money, ...(c.money || {}) };
   if (!Array.isArray(c.money.custom)) c.money.custom = [];
   // Version 1 kept the day's total in "prepared" and counted casts separately; now "prepared" is what is left, so take the casts off once.

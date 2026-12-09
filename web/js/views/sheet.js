@@ -17,6 +17,7 @@ import { summonSpell } from '../summons.js';
 import { rollBar, fillSpellRolls, SLA_KEY as SLA } from '../roller.js';
 import { chooseSummon } from './summons.js';
 import { renderCompanions } from './companions.js';
+import { renderCustomPages } from './custompages.js';
 import { playPageTurn, snapshotPage, options, setOption, orderKeys } from '../options.js';
 import { hpSegments, segsHtml } from '../bars.js';
 import { playSfx } from '../sfx.js';
@@ -56,13 +57,14 @@ const ICONS = {
   companions: '<circle cx="6" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="19" cy="10" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.2 0 1.6 1.4 2.3 3 2 1-.2 1.6-.5 2.5-.5s1.5.3 2.5.5c1.6.3 3-.4 3-2 0-2.2-2.5-5.2-5.5-5.2z"/>',
   buffs: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   notes: '<path d="M4 20l1-4L16.5 4.5a2 2 0 013 3L8 19z"/><path d="M14 7l3 3M4 20l4-1"/>',
+  custom: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12.5 10.5v6M9.5 13.5h6"/>',
   bio: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M8 8h7M8 12h7M8 16h4"/>',
 };
 const icon = k => `<svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 const TABS = [
   ['overview', 'Overview'], ['buffs', 'Buffs & Conditions'], ['skills', 'Skills'], ['gear', 'Inventory'], ['spells', 'Spells'],
-  ['companions', 'Companions'], ['feats', 'Feats & Abilities'], ['bio', 'Biography'], ['notes', 'Notes'],
+  ['companions', 'Companions'], ['feats', 'Feats & Abilities'], ['bio', 'Biography'], ['notes', 'Notes'], ['custom', 'Custom'],
 ];
 
 /** The tabs in the order the player chose (Options → Look → drag the tabs). */
@@ -196,7 +198,7 @@ export function renderSheet(main) {
   const turn = state.turn;
   state.turn = false;
   const body = $('#tab-body', main);
-  ({ overview, skills, feats, spells, gear, companions: renderCompanions, buffs, bio, notes })[state.sheetTab](body, c, d);
+  ({ overview, skills, feats, spells, gear, companions: renderCompanions, buffs, bio, notes, custom: renderCustomPages })[state.sheetTab](body, c, d);
   if (turn) playPageTurn(body, turn.snap, turn.back);
 }
 

@@ -29,6 +29,13 @@ export function buildIndex(c, classesByName = {}) {
   for (const n of c.npcs || []) add('NPC', n.name, 'notes', [n.role, n.where, n.notes].filter(Boolean).join(' '));
   for (const q of c.quests || []) add('Quest', q.name, 'notes', q.notes);
   for (const l of c.lore || []) add(l.kind || 'Lore', l.name, 'notes', l.notes);
+  (c.customPages || []).forEach((p, i) => {
+    const page = String(p.name || '').trim() || `Page ${i + 1}`;
+    const from = out.length;
+    if (p.text) add('Custom page', page, 'custom', p.text);
+    for (const e of p.entries || []) add(page, e.name, 'custom', [e.tag, e.notes].filter(Boolean).join(' '));
+    for (const x of out.slice(from)) x.page = i; // which page of the Custom tab to open
+  });
   return out;
 }
 

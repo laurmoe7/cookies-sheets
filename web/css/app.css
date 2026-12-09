@@ -600,6 +600,13 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .subtab:hover { border-color: var(--accent); color: var(--accent); }
 .subtab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .subtab .count { font-size: 11px; opacity: .8; padding: 0 5px; border-radius: 99px; background: var(--panel-2); margin-left: 2px; }
+/* the Custom tab: the player's own pages (views/custompages.js) */
+.cp-empty { max-width: 640px; }
+.cp-head { margin-top: 0; } .cp-head .cp-title { font-size: 1.15em; font-weight: 600; }
+.custom-tab h3 { margin-top: 14px; }
+.cp-entry .cp-name { font-weight: 600; } .cp-entry .cp-tag { width: 110px; }
+.cp-entry .cp-uses { margin: 0; min-height: 28px; } .cp-entry .cp-uses label { display: inline-flex; gap: 6px; align-items: center; }
+.cp-entry.spent { border-left-color: var(--muted); } .cp-entry.spent .cp-name { opacity: .65; }
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .note-grid.one { grid-template-columns: 1fr; }
 .note-card { border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); }

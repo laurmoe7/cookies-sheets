@@ -35,6 +35,8 @@ export const CHANGELOG = [
       'Weapons: 14 more special materials in the enchant window (bone, bronze, gold, obsidian, fire-forged steel and more). Silver is listed as “Silver (alchemical)”, and its −1 damage no longer hits bludgeoning weapons.',
       'Cookie: click his speech bubble to make it go away. He takes it personally and flips you off, silently.',
       'Sounds: a fifth built-in damage sound (a turtle in love). Switch it off in Options, Sound, like the others.',
+      'Custom: a new Custom tab for your campaign’s own rules. Make and name pages (Mythic, Boons, House rules…) and add abilities with a label, a description and uses a day, which a rest gives back.',
+      'Custom: each page has its own notes box, and the sheet search finds what is on your pages.',
     ],
   },
   {

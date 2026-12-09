@@ -22,6 +22,7 @@ import { renderRules } from './views/rules.js';
 export const state = {
   char: null, classes: [], classesByName: {}, derived: null,
   view: 'home', sheetTab: 'overview', dirty: false,
+  customPage: 0, // which of the character's own pages is open on the Custom tab
 };
 
 const VIEWS = { home: renderHome, sheet: renderSheet, levelup: renderLevelUp, compendium: renderCompendium, monsters: renderMonsters, rules: renderRules };
