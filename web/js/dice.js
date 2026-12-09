@@ -164,7 +164,8 @@ export function damagePresets(levels = {}, bab = 0) {
   const out = [];
   const sneak = sneakDice(levels);
   const studied = studiedDice(levels);
-  // `crit: true`: a plain damage bonus or the weapon's own dice, so a critical hit multiplies it. Sneak attack and studied strike are precision damage: never multiplied.
+  // `crit: true`: a plain damage bonus, so a critical hit multiplies it. Sneak attack and studied strike are precision damage: never multiplied.
+  // Vital Strike's extra weapon dice are not multiplied either: "added to the total" (its feat text).
   if (sneak) out.push({ label: 'sneak attack', dice: sneak + 'd6', tip: 'The target is flat-footed, flanked or denied its Dex bonus. Precision damage: not multiplied on a critical hit.' });
   if (studied) out.push({ label: 'studied strike', dice: studied + 'd6', tip: 'You hit your studied target. Precision damage: not multiplied on a critical hit.' });
   if (levels.Paladin) out.push({ label: 'smite evil', n: levels.Paladin, crit: true, tip: 'Against evil: your paladin level in extra damage (double against evil outsiders, dragons and undead). Multiplied on a critical hit.' });
@@ -172,9 +173,9 @@ export function damagePresets(levels = {}, bab = 0) {
   if (levels.Cavalier) out.push({ label: 'challenge', n: levels.Cavalier, crit: true, tip: 'Against your challenged target: +1 damage per cavalier level. Multiplied on a critical hit.' });
   if (levels.Samurai) out.push({ label: 'challenge', n: levels.Samurai, crit: true, tip: 'Against your challenged target: +1 damage per samurai level. Multiplied on a critical hit.' });
   for (const n of [2, 4, 6, 8]) out.push({ label: 'favored enemy', n, crit: true, group: 'favored', tip: 'Against a favored enemy: +2, and +2 more for each time you have picked it. Multiplied on a critical hit.' });
-  if (bab >= 6) out.push({ label: 'Vital Strike', extraBase: 1, crit: true, group: 'vital', tip: 'Standard action attack: roll the weapon\u2019s dice twice (all multiplied on a critical hit)' });
-  if (bab >= 11) out.push({ label: 'Improved Vital Strike', extraBase: 2, crit: true, group: 'vital', tip: 'Roll the weapon\u2019s dice three times' });
-  if (bab >= 16) out.push({ label: 'Greater Vital Strike', extraBase: 3, crit: true, group: 'vital', tip: 'Roll the weapon\u2019s dice four times' });
+  if (bab >= 6) out.push({ label: 'Vital Strike', extraBase: 1, group: 'vital', tip: 'Standard action attack: roll the weapon\u2019s dice twice. The extra dice are not multiplied on a critical hit.' });
+  if (bab >= 11) out.push({ label: 'Improved Vital Strike', extraBase: 2, group: 'vital', tip: 'Roll the weapon\u2019s dice three times. The extra dice are not multiplied on a critical hit.' });
+  if (bab >= 16) out.push({ label: 'Greater Vital Strike', extraBase: 3, group: 'vital', tip: 'Roll the weapon\u2019s dice four times. The extra dice are not multiplied on a critical hit.' });
   return out;
 }
 
@@ -188,8 +189,8 @@ export function parseDamageMod(text) {
 
 /**
  * The damage expression with the chosen modifiers added on the end ("1d8+5" with sneak attack 2d6 and smite 6 gives "1d8+5+2d6+6").
- * On a critical hit (`mult` is the weapon's multiplier) the ones marked `crit` are multiplied too: smite, challenge, favored enemy and the dice of Vital Strike.
- * Precision damage (sneak attack) and anything typed in by hand are added as they are.
+ * On a critical hit (`mult` is the weapon's multiplier) the ones marked `crit` are multiplied too: smite, challenge, favored enemy.
+ * Precision damage (sneak attack), Vital Strike's extra dice and anything typed in by hand are added as they are.
  */
 export function addDamageMods(expr, mods, base = '', mult = 1) {
   let out = String(expr);

@@ -190,17 +190,20 @@ test('damage modifiers go on the end of the expression; Vital Strike repeats the
   assert.doesNotThrow(() => parseDice(addDamageMods('1d8+5+1d6', mods, '1d8')));
 });
 
-test('on a critical hit smite, challenge, favored enemy and Vital Strike dice are multiplied; sneak attack, studied strike and typed bonuses are not', async () => {
+test('on a critical hit smite, challenge and favored enemy are multiplied; sneak attack, studied strike, Vital Strike dice and typed bonuses are not', async () => {
   const { damagePresets, addDamageMods, damageLabel } = await import('../web/js/dice.js');
   const crit = { label: 'smite evil', n: 7, crit: true }, sneak = { label: 'sneak attack', dice: '3d6' }, typed = { label: 'extra', n: 2 };
   assert.equal(addDamageMods('1d8+5', [crit, sneak, typed], '1d8', 1), '1d8+5+7+3d6+2', 'a normal hit');
   assert.equal(addDamageMods('2d8+10', [crit, sneak, typed], '1d8', 2), '2d8+10+14+3d6+2', 'x2: smite 7 becomes 14');
   assert.equal(addDamageMods('3d8+15', [crit], '1d8', 3), '3d8+15+21', 'x3: 7 becomes 21');
-  assert.equal(addDamageMods('2d8+10', [{ label: 'Vital Strike', extraBase: 1, crit: true }], '1d8', 2), '2d8+10+2d8', 'the extra weapon dice are doubled too');
-  assert.equal(addDamageMods('2d8+10', [{ label: 'Improved Vital Strike', extraBase: 2, crit: true }], '1d8', 2), '2d8+10+4d8', 'two extra copies, doubled');
+  // Vital Strike (feat text): "These extra weapon damage dice are not multiplied on a critical hit, but are added to the total."
+  const [vs, ivs] = damagePresets({}, 11).filter(p => p.extraBase);
+  assert.equal(addDamageMods('2d8+10', [vs], '1d8', 2), '2d8+10+1d8', 'longsword 1d8+5 crit x2 = 2d8+10, plus one extra 1d8 added once');
+  assert.equal(addDamageMods('3d8+15', [ivs], '1d8', 3), '3d8+15+2d8', 'x3 crit = 3d8+15, plus two extra 1d8 added once');
+  assert.equal(damageLabel([vs], 3), '(weapon dice ×2 Vital Strike)', 'the label does not claim the crit multiplies them');
   assert.equal(damageLabel([crit, sneak], 2), '(+14 smite evil, +3d6 sneak attack)');
   const flagged = damagePresets({ Paladin: 7, Rogue: 5 }, 11).map(p => [p.label, !!p.crit]);
-  assert.deepEqual(flagged.filter(([l]) => /smite|sneak|Vital/.test(l)), [['sneak attack', false], ['smite evil', true], ['Vital Strike', true], ['Improved Vital Strike', true]]);
+  assert.deepEqual(flagged.filter(([l]) => /smite|sneak|Vital/.test(l)), [['sneak attack', false], ['smite evil', true], ['Vital Strike', false], ['Improved Vital Strike', false]]);
 });
 
 test('two-weapon fighting presets: -6/-10, -4/-8 with a light off hand, and the feat brings them to -4/-4 and -2/-2', async () => {
