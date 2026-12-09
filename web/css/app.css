@@ -617,11 +617,16 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .cp-help { display: inline-block; width: 15px; height: 15px; line-height: 14px; text-align: center; border: 1px solid var(--line); border-radius: 50%; font-size: 10px; cursor: help; }
 .cp-entry.cp-dragging { opacity: .4; } .cp-entry.cp-drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .cp-item label.grow { flex: 1; min-width: 0; white-space: nowrap; } .cp-item .cp-tag { flex: 1; min-width: 0; width: auto; }
+.cp-pin { opacity: .35; filter: grayscale(1); } .cp-pin:hover { opacity: .8; } .cp-pin.on { opacity: 1; filter: none; }
+.cp-fx { margin: 0; flex-wrap: nowrap; } .cp-fx .grow { min-width: 0; }
+.cp-fx-line { display: flex; gap: 6px; align-items: baseline; font-size: .92em; color: var(--good); cursor: pointer; } .cp-fx-line.off { color: var(--muted); text-decoration: line-through; }
+.cp-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.cp-template { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; height: auto; padding: 8px 12px; }
 .cp-add { margin: 14px 0 0; } .cp-kind { font-size: .85em; max-width: 96px; } .cp-weight { font-weight: 400; margin-left: 6px; }
 .cp-item { margin: 0; gap: 6px 12px; } .cp-item label { display: inline-flex; gap: 6px; align-items: center; } .cp-item .cp-value { width: 90px; }
 .cp-entry.cp-item { border-left-color: var(--accent); } .cp-entry.cp-spell { border-left-color: #6d7fc4; } .cp-entry.cp-feat { border-left-color: var(--good); } .cp-entry.cp-note { border-left-style: dashed; }
 .cp-entry .cp-rolls { margin: 0; gap: 6px; } .cp-entry .cp-roll { font-size: .92em; }
-.cp-stats { display: grid; grid-template-columns: auto minmax(140px, 260px) auto auto auto auto auto auto; gap: 6px 8px; align-items: center; justify-content: start; }
+.cp-stats { display: grid; grid-template-columns: auto minmax(140px, 260px) auto auto auto auto auto auto auto; gap: 6px 8px; align-items: center; justify-content: start; }
 .cp-stat { display: contents; } .cp-stat .cp-stat-name { font-weight: 600; width: 100%; }
 .cp-stat.cp-dragging > * { opacity: .4; } .cp-stat.cp-drop > .cp-stat-name { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .cp-stat-rest { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }

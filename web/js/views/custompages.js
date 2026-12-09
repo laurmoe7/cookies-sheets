@@ -4,12 +4,15 @@
 // A box is read-first, like the rest of the sheet: it shows what you play from (name, uses, rolls, text); ✎ or a double-click opens its
 // fields (`editing`, not saved), Done or Escape closes them. The ⠿ grip drags a box to another place among the boxes of its kind, or an
 // attribute to another row. A roll button is a data-roll-dice button, so roller.js opens the usual roll window.
+// A box's bonuses (`effects`, edited with the Buffs tab's editModifier) count on the sheet while its switch is on; compute() reads them.
 // Several fields redraw the tab when they change (a formula's buttons, an item's weight); `carry` keeps the keyboard where it was going.
 // The save shape and the uses arithmetic are in ../custompages.js.
 import { state, changed } from '../app.js';
-import { esc, $, confirmBox, toast } from '../ui.js';
+import { esc, $, confirmBox, toast, modal } from '../ui.js';
+import { effectsText } from '../itemfx.js';
+import { editModifier } from './sheet.js';
 import { num } from '../calc.js';
-import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, hasMax, stepStat, rollVars, parseRolls } from '../custompages.js';
+import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, hasMax, stepStat, rollVars, parseRolls, copyEntry, exportPage, importPage, PAGE_TEMPLATES } from '../custompages.js';
 
 const editing = new WeakSet(); // the boxes whose fields are open (a new box starts open)
 
@@ -62,6 +65,7 @@ const statHtml = (x, path, i) => `<div class="cp-stat" data-cp-list="stats" data
     <span class="muted">/</span>
     <input type="number" class="num w3" data-bind="${path}.max" data-type="num" data-rerender value="${esc(x.max ?? '')}" placeholder="max" title="Its maximum. Leave it empty for a plain number (a tier, a bonus).">
     ${hasMax(x) ? `<label class="small muted cp-stat-rest" title="A rest fills it back up to its maximum"><input type="checkbox" data-bind="${path}.rest" ${x.rest ? 'checked' : ''}> rest refills</label>` : '<span></span>'}
+    <button class="icon-btn cp-pin ${x.pin ? 'on' : ''}" data-cp-pin="${path}" aria-pressed="${!!x.pin}" title="${x.pin ? 'Shown on the Overview, in Class resources & trackers. Click to take it off.' : 'Show it on the Overview too, in Class resources & trackers'}">📌</button>
     <button class="icon-btn" data-cp-del="${path}" title="Remove">✕</button></div>`;
 
 /** An item's own line: how many, what each weighs and what it is worth. */
@@ -82,6 +86,7 @@ function viewHtml(e, path, vars, k, i) {
       <button class="icon-btn" data-cp-edit="${path}" title="Edit (or double-click the box)">✎</button></div>
     ${facts.length ? `<div class="small muted cp-facts">${facts.map(esc).join(' · ')}</div>` : ''}
     ${k.plain ? '' : usesHtml(e, path, false) + rollsHtml(e, vars)}
+    ${!k.plain && e.effects?.length ? `<label class="cp-fx-line ${e.on === false ? 'off' : ''}" title="${e.on === false ? 'Switched off: these are not counted on your sheet' : 'Counted on your sheet. Untick to switch them off.'}"><input type="checkbox" data-bind="${path}.on" data-rerender ${e.on === false ? '' : 'checked'}> ${esc(effectsText(e.effects))}</label>` : ''}
     ${e.notes ? `<div class="cp-notes">${esc(e.notes)}</div>` : ''}</div>`;
 }
 
@@ -92,6 +97,7 @@ function entryHtml(e, path, vars, i) {
     <div class="row cp-top">${grip('entries', i)}<input type="text" class="grow cp-name" data-bind="${path}.name" value="${esc(e.name || '')}" placeholder="Name">
       ${kindSelect(e, path)}
       <button class="btn small primary" data-cp-edit="${path}" title="Close the fields">Done</button>
+      <button class="icon-btn" data-cp-copy="${path}" title="Make a copy of this box">⧉</button>
       <button class="icon-btn" data-cp-del="${path}" title="Remove">✕</button></div>
     ${k.plain ? '' : `<div class="row cp-item">
       ${k.level ? `<label class="small muted">Level <input type="number" class="num w3" min="0" max="9" data-bind="${path}.level" data-type="num" value="${esc(e.level ?? '')}"></label>` : ''}
@@ -100,7 +106,10 @@ function entryHtml(e, path, vars, i) {
     ${k.plain ? '' : `${usesHtml(e, path, true)}
     <label class="small muted cp-roll-l" title="${esc(ROLL_HELP)}">Roll <span class="cp-help">?</span>
       <input type="text" class="full cp-roll" data-bind="${path}.roll" data-rerender value="${esc(e.roll || '')}" placeholder="1d20+@{str}; Damage: 2d6+3"></label>
-    ${rollsHtml(e, vars)}`}
+    ${rollsHtml(e, vars)}
+    <div class="row cp-fx"><span class="small muted" title="Bonuses this gives to the numbers on your sheet (AC, saves, attacks, skills…), as on the Buffs & Conditions tab. They count while the box is switched on.">Bonuses</span>
+      <span class="grow small">${e.effects?.length ? esc(effectsText(e.effects)) : '<span class="muted">none</span>'}</span>
+      <button class="btn small ghost" data-cp-fx="${path}">✦ ${e.effects?.length ? 'Change' : 'Add'}…</button></div>`}
     <textarea class="full" rows="6" data-bind="${path}.notes" placeholder="${esc(k.hint)}">${esc(e.notes || '')}</textarea></div>`;
 }
 
@@ -113,6 +122,20 @@ function sectionsHtml(p, at, vars) {
     return `<h3>${esc(k.plural)}${lb ? ` <span class="small muted cp-weight">${lb} lb</span>` : ''}</h3>
       <div class="note-grid">${mine.map(x => entryHtml(x.e, `customPages.${at}.entries.${x.i}`, vars, x.i)).join('')}</div>`;
   }).join('');
+}
+
+/** "＋ New page": blank, one of the ready-made pages, or a page file another player shared. Resolves with the page, or nothing. */
+function choosePage() {
+  return modal('New page', (body, close) => {
+    body.innerHTML = `<p class="muted small">Start blank, or from the optional rules campaigns add most often. Everything on a page can be changed afterwards.</p>
+      <div class="cp-templates">${PAGE_TEMPLATES.map(t => `<button class="btn cp-template" data-t="${t.key}"><b>${esc(t.name)}</b><span class="small muted">${esc(t.about)}</span></button>`).join('')}
+        <label class="btn cp-template"><b>From a file…</b><span class="small muted">A page another player saved with Share.</span><input type="file" accept=".json,application/json" hidden></label></div>`;
+    body.onclick = e => { const b = e.target.closest('[data-t]'); if (b) close(PAGE_TEMPLATES.find(t => t.key === b.dataset.t).make()); };
+    body.querySelector('input[type=file]').onchange = async e => {
+      try { close(importPage(JSON.parse(await e.target.files[0].text()))); }
+      catch (err) { toast(err instanceof SyntaxError ? 'This is not a custom page file.' : err.message, 'err'); e.target.value = ''; }
+    };
+  });
 }
 
 export function renderCustomPages(body, c) {
@@ -132,6 +155,7 @@ export function renderCustomPages(body, c) {
       <section class="card">
         <div class="row cp-head"><input type="text" class="grow cp-title" data-bind="customPages.${at}.name" data-rerender value="${esc(p.name || '')}" placeholder="Name this page (Mythic, Boons, House rules…)">
           ${at > 0 ? '<button class="icon-btn" data-cp-move="-1" title="Move this page left">◀</button>' : ''}${at < pages.length - 1 ? '<button class="icon-btn" data-cp-move="1" title="Move this page right">▶</button>' : ''}
+          <button class="btn small ghost" data-cp-share title="Save this page as a file another player can add with ＋ New page, From a file">Share</button>
           <button class="btn small ghost" data-cp-drop title="Delete this page and everything on it">Delete page</button></div>
         <h3>Attributes <button class="btn small ghost" data-cp-stat-add>＋ Add</button></h3>
         ${(p.stats ||= []).length ? `<div class="cp-stats">${p.stats.map((x, i) => statHtml(x, `customPages.${at}.stats.${i}`, i)).join('')}</div>`
@@ -171,12 +195,14 @@ export function renderCustomPages(body, c) {
 
   const entryAt = path => { const parts = path.split('.'), i = +parts.pop(), list = p[parts.pop()]; return { list, i, e: list[i] }; }; // an entry or a stat of this page
   body.addEventListener('click', async ev => {
-    const t = ev.target.closest('[data-cp-page],[data-cp-new],[data-cp-add],[data-cp-del],[data-cp-drop],[data-cp-move],[data-cp-use],[data-cp-back],[data-cp-stat-add],[data-cp-step],[data-cp-edit]');
+    const t = ev.target.closest('[data-cp-page],[data-cp-new],[data-cp-add],[data-cp-del],[data-cp-drop],[data-cp-move],[data-cp-use],[data-cp-back],[data-cp-stat-add],[data-cp-step],[data-cp-edit],[data-cp-pin],[data-cp-copy],[data-cp-fx],[data-cp-share]');
     if (!t) return;
     const ds = t.dataset;
     if (ds.cpPage !== undefined) { state.customPage = +ds.cpPage; return changed({ rerender: true }); }
     if (ds.cpNew !== undefined) {
-      pages.push(blankPage());
+      const page = await choosePage();
+      if (!page) return;
+      pages.push(page);
       state.customPage = pages.length - 1;
       changed({ rerender: true });
       return $('.cp-title', document)?.focus();
@@ -198,6 +224,29 @@ export function renderCustomPages(body, c) {
       const { e } = entryAt(ds.cpEdit);
       if (editing.has(e)) editing.delete(e); else editing.add(e);
       return changed({ rerender: true });
+    }
+    if (ds.cpPin) { const { e: x } = entryAt(ds.cpPin); x.pin = !x.pin; return changed({ rerender: true }); }
+    if (ds.cpCopy) {
+      const { list, i, e } = entryAt(ds.cpCopy);
+      const copy = copyEntry(e);
+      list.splice(i + 1, 0, copy);
+      editing.delete(e); editing.add(copy);
+      return changed({ rerender: true });
+    }
+    if (ds.cpFx) {
+      const { e } = entryAt(ds.cpFx);
+      const m = await editModifier({ name: e.name || kindOf(e).name, note: '', active: true, effects: structuredClone(e.effects || []).concat(e.effects?.length ? [] : [{ target: 'ac', value: 1, type: 'untyped' }]) });
+      if (!m) return;
+      e.effects = m.effects;
+      if (e.effects.length && e.on === undefined) e.on = true;
+      return changed({ rerender: true });
+    }
+    if (ds.cpShare !== undefined) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(exportPage(p), null, 1)], { type: 'application/json' }));
+      a.download = (pageName(p, at).replace(/[^a-zA-Z0-9 _-]/g, '') || 'page') + '.page.json';
+      a.click();
+      return toast('Saved as a file. Another player adds it with ＋ New page, From a file.');
     }
     if (ds.cpStep) { stepStat(entryAt(ds.cpStat).e, +ds.cpStep); return changed({ rerender: true }); }
     if (ds.cpDel) {

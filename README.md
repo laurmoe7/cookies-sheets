@@ -59,7 +59,7 @@ Whenever an import has to put a difference into a Misc box to make a number matc
 - A search box in the top bar (Ctrl+F) finds anything on the open character, from skills to spells to notes, and jumps to it
 - Summons: a "Summon…" button beside Summon Monster / Summon Nature's Ally spells (and at the top of Companions) picks a creature by list level; it is tracked under Companions → Summons with its key stats, hit points, rounds left, template and stat block
 - Custom traits, feats, items and spells read like official ones: click to read the full text, double-click to edit
-- A Custom tab for a campaign's own rules: your own named pages of attributes, abilities, items, spells, feats and notes, with dice to roll and uses or charges
+- A Custom tab for a campaign's own rules: your own named pages of attributes, abilities, items, spells, feats and notes, with dice to roll, uses or charges and bonuses to the sheet; ready-made pages for hero points, mythic and more, and pages can be shared as files
 - A Notes tab with story, general notes, quests, NPCs, lore and a session log, plus a short notes box on the Overview
 - **Buffs & conditions** with correct bonus-type stacking: Power Attack, Deadly Aim, and Combat Expertise scale with your BAB. Also Rage, Haste, Bless, Heroism, Enlarge Person, Shaken, Sickened, Fatigued, Grappled, and more, plus custom modifiers.
 

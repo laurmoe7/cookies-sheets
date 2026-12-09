@@ -1,11 +1,13 @@
 // The player's own pages (the sheet's Custom tab), for a campaign's house rules and homebrew: mythic powers, sanity, boons, hero points.
 // Pure, no DOM; the tab is views/custompages.js. Saved in `c.customPages`:
-//   [{name, text, stats: [{name, cur, max, rest}], entries: [{kind, name, tag, notes, roll, perDay, used, rest, qty, weight, value, level}]}]
+//   [{name, text, stats: [{name, cur, max, rest, pin}], entries: [{kind, name, tag, notes, roll, perDay, used, rest, qty, weight, value, level, effects, on}]}]
 // `text` is the page's free notes. A stat is an attribute as on a Roll20 sheet: a named number, with a maximum when `max` is not ''
 // (`rest`: a night's rest fills it back up). An entry is one box; its `kind` (KINDS: ability, item, spell, feat, note) says which fields
 // it shows. `tag` is a short label of the player's own ("Mythic", "Swift action", a spell's school, an item's slot), `perDay` its uses
 // or charges ('' or 0 = not counted), `used` how many are spent, and `rest` whether a night's rest gives them back (an item's charges
 // do not, unless ticked). Items also have `qty`, `weight` (each, in lb) and `value` (text); spells a `level`.
+// `effects` are bonuses to the sheet in the shape of a buff's ({target, value, type}); compute() adds them while `on` is not false
+// (customEffects). A stat with `pin` also shows in the Overview's Class resources & trackers card (pinnedStats).
 // `roll` is its dice, one or more formulas apart by ';': "Attack: 1d20+@{str}+@{Tier}; Damage: 2d6+@{level}/2". @{name} is an attribute
 // of any page (@{name|max} its maximum) or a number of the sheet (rollVars), as in a Roll20 macro; arithmetic() does the sums.
 
@@ -26,11 +28,11 @@ export const KINDS = [
 /** The kind of an entry; one saved before kinds existed, or with a kind this build does not know, is an ability. */
 export const kindOf = e => KINDS.find(k => k.key === e?.kind) || KINDS[0];
 
-export const blankEntry = (kind = 'ability') => ({ kind: kindOf({ kind }).key, name: '', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: kind !== 'item', qty: 1, weight: '', value: '', level: '' });
+export const blankEntry = (kind = 'ability') => ({ kind: kindOf({ kind }).key, name: '', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: kind !== 'item', qty: 1, weight: '', value: '', level: '', effects: [], on: true });
 
 /** What a page's items weigh together, in lb: each one's weight times how many there are. */
 export const itemsWeight = p => Math.round((p?.entries || []).filter(e => kindOf(e).item).reduce((t, e) => t + num(e.weight) * Math.max(0, num(e.qty)), 0) * 100) / 100;
-export const blankStat = () => ({ name: '', cur: 0, max: '', rest: false });
+export const blankStat = () => ({ name: '', cur: 0, max: '', rest: false, pin: false });
 
 /** The uses a day an entry has; 0 = it is not counted. */
 export const usesMax = e => Math.max(0, Math.floor(num(e?.perDay)));
@@ -60,6 +62,7 @@ export function normalizePages(c) {
   for (const p of c.customPages) {
     p.name = String(p.name ?? ''); p.text = String(p.text ?? '');
     p.entries = (Array.isArray(p.entries) ? p.entries : []).filter(isObj).map(e => ({ ...blankEntry(e.kind), ...e, kind: kindOf(e).key }));
+    for (const e of p.entries) e.effects = (Array.isArray(e.effects) ? e.effects : []).filter(isObj);
     p.stats = (Array.isArray(p.stats) ? p.stats : []).filter(isObj).map(x => ({ ...blankStat(), ...x }));
   }
   return c.customPages;
@@ -213,3 +216,73 @@ export function parseRolls(text, vars = {}) {
     } catch (e) { return { label, error: e.message }; }
   });
 }
+
+// ---- bonuses to the sheet, and attributes shown on the Overview ----
+
+/** The bonuses the boxes give right now, for compute(): [{source, target, value, type, scale}], from every box that is switched on. */
+export function customEffects(c) {
+  const out = [];
+  for (const p of c?.customPages || []) for (const e of p.entries || []) {
+    if (e.on === false || kindOf(e).plain) continue;
+    for (const fx of Array.isArray(e.effects) ? e.effects : []) if (fx && fx.target) out.push({ source: e.name || kindOf(e).name, target: fx.target, value: fx.value, type: fx.type || 'untyped', scale: !!fx.scale });
+  }
+  return out;
+}
+
+/** The attributes pinned to the Overview: [{stat, page (its page's name), pi, si}] in page order. */
+export function pinnedStats(c) {
+  const out = [];
+  (c?.customPages || []).forEach((p, pi) => (p.stats || []).forEach((stat, si) => { if (stat.pin) out.push({ stat, page: pageName(p, pi), pi, si }); }));
+  return out;
+}
+
+// ---- copying, sharing and ready-made pages ----
+
+/** A copy of a box to put beside it: the same thing, unspent, named "... (copy)". */
+export function copyEntry(e) {
+  const copy = structuredClone(e);
+  copy.name = e.name ? `${e.name} (copy)` : '';
+  copy.used = 0;
+  return copy;
+}
+
+const SHARE_MARK = 'cookies-sheets-page';
+
+/** A page as a file to hand to another player: its rules as written, with nothing spent. */
+export function exportPage(p) {
+  const page = structuredClone(p);
+  for (const e of page.entries || []) e.used = 0;
+  return { format: SHARE_MARK, version: 1, page };
+}
+
+/** Reads a shared page file (the parsed JSON) into a page that is safe to add; throws with a plain reason when it is not one. */
+export function importPage(data) {
+  if (!isObj(data) || data.format !== SHARE_MARK || !isObj(data.page)) throw new Error('This is not a custom page file.');
+  const holder = { customPages: [structuredClone(data.page)] };
+  return normalizePages(holder)[0];
+}
+
+const tStat = (name, cur, max = '', extra = {}) => ({ ...blankStat(), name, cur, max, ...extra });
+const tEntry = (kind, fields) => ({ ...blankEntry(kind), ...fields });
+
+/** Ready-made pages for the optional rules campaigns add most often. Each `make()` returns a new page to fill in. */
+export const PAGE_TEMPLATES = [
+  { key: 'blank', name: 'Blank page', about: 'Start from nothing.', make: () => blankPage() },
+  { key: 'hero', name: 'Hero points', about: 'Advanced Player’s Guide: start with 1, hold 3 at most.',
+    make: () => ({ ...blankPage('Hero points'), stats: [tStat('Hero points', 1, 3, { pin: true })],
+      text: 'You gain 1 hero point each time you gain a level, and whenever the GM awards one. You can never have more than 3.' }) },
+  { key: 'mythic', name: 'Mythic', about: 'Mythic Adventures: tier, mythic power and the surge die.',
+    make: () => ({ ...blankPage('Mythic'), stats: [tStat('Mythic tier', 1), tStat('Mythic power', 5, 5, { rest: true, pin: true })],
+      entries: [tEntry('ability', { name: 'Surge', tag: 'Immediate', roll: 'Surge: 1d6',
+        notes: 'Spend 1 mythic power to add the surge die to a d20 roll you just made.\nThe die is d6, d8 from tier 4, d10 from tier 7 and d12 at tier 10: change the roll when your tier goes up.' })],
+      text: 'Mythic power each day: 3 + twice your tier. Set its maximum when your tier changes.' }) },
+  { key: 'sanity', name: 'Sanity', about: 'Horror Adventures: sanity score, edge and threshold.',
+    make: () => ({ ...blankPage('Sanity'), stats: [tStat('Sanity', 0, 0, { pin: true }), tStat('Sanity edge', 0), tStat('Sanity threshold', 0)],
+      text: 'Fill in your sanity score, edge and threshold from Horror Adventures. Madnesses you gain can go here as notes.' }) },
+  { key: 'honor', name: 'Honor', about: 'Ultimate Campaign: honor points.',
+    make: () => ({ ...blankPage('Honor'), stats: [tStat('Honor', 0, '', { pin: true })], text: 'What raised or lowered your honor, and what you spent it on.' }) },
+  { key: 'fame', name: 'Fame & prestige', about: 'Ultimate Campaign: Fame and the Prestige Points you spend.',
+    make: () => ({ ...blankPage('Fame'), stats: [tStat('Fame', 0), tStat('Prestige points', 0, '', { pin: true })], text: 'Titles, favors and awards bought with prestige.' }) },
+  { key: 'house', name: 'House rules', about: 'A page of notes for your table’s own rules.',
+    make: () => ({ ...blankPage('House rules'), entries: [tEntry('note', { name: '', notes: '' })] }) },
+];

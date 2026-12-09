@@ -5,6 +5,7 @@ import { segsHtml } from '../bars.js';
 import { esc, textField, getPath, toast, confirmBox } from '../ui.js';
 import { fullRest } from '../rest.js';
 import { chargesLeft, spendCharges, restCharges } from '../charges.js';
+import { pinnedStats, stepStat, hasMax } from '../custompages.js';
 
 const tf = (path, opts) => textField(path, getPath(state.char, path), opts);
 
@@ -40,6 +41,16 @@ function counter(res, cur, c) {
     <button class="btn small ghost" data-res-reset title="Back to the start-of-day amount (${res.start})">Reset</button>
     <button class="icon-btn" data-res-edit title="Change this pool (extra rounds from Extra Rage, extra points from Extra Reservoir...)" aria-label="Edit this pool">✎</button>
     <div class="small muted res-note">${esc(res.note)}</div>${editing.has(res.id) ? editor(res, c) : ''}</div>`;
+}
+
+/** An attribute pinned from one of the player's own pages (Custom tab, 📌): the same number, counted from here too. */
+function pinned({ stat: x, page, pi, si }) {
+  const max = hasMax(x) ? Number(x.max) || 0 : 0, cur = Number(x.cur) || 0;
+  return `<div class="res-row" data-cps="${pi}.${si}" title="From your ${esc(page)} page (Custom tab)">
+    <div class="res-name">${esc(x.name || 'Attribute')} <span class="small muted">${esc(page)}</span></div>
+    ${max > 0 ? `<div class="res-bar"><div style="width:${Math.max(0, Math.min(100, cur / max * 100))}%"></div>${segsHtml(segs(max))}</div>` : ''}
+    <span class="stepper"><button data-cps-d="-1" aria-label="One less" title="One less">−</button><button data-cps-d="1" aria-label="One more" title="One more">＋</button></span>
+    <b class="res-val">${cur}${hasMax(x) ? ` / ${max}` : ''}</b></div>`;
 }
 
 function custom(t, i) {
@@ -102,15 +113,17 @@ export function resourcesHtml(c, { hideEmpty = false } = {}) {
   c.trackers ||= [];
   const pools = poolsFor(c);
   const items = (c.gear || []).map((g, i) => [g, i]).filter(([g]) => g.charges);
-  if (hideEmpty && !pools.length && !c.trackers.length && !items.length) return '';
+  const pins = pinnedStats(c);
+  if (hideEmpty && !pools.length && !c.trackers.length && !items.length && !pins.length) return '';
   return `<div class="row"><h3 class="grow" style="margin:0">Class resources &amp; trackers</h3>
       <button class="btn small" data-tr-new>＋ Tracker</button>
       <button class="btn small ghost" data-res-rest title="Refill every pool below for a new day (the 🌙 Rest button at the top does that and more)">New day</button></div>
     ${pools.map(r => counter(r, currentOf(r, c.resources), c)).join('')}
     ${c.trackers.map(custom).join('')}
+    ${pins.map(pinned).join('')}
     ${items.filter(([g]) => !g.charges.min).map(([g, i]) => itemRow(g, i)).join('')}
     ${items.some(([g]) => g.charges.min) ? `<div class="res-row res-min">${items.filter(([g]) => g.charges.min).map(([g, i]) => itemChip(g, i)).join('')}</div>` : ''}
-    ${pools.length || c.trackers.length || items.length ? '' : '<p class="muted small">Nothing to track yet. Classes such as arcanist, barbarian, bard, magus and monk show their pools here; “＋ Tracker” adds your own counter for anything else.</p>'}`;
+    ${pools.length || c.trackers.length || items.length || pins.length ? '' : '<p class="muted small">Nothing to track yet. Classes such as arcanist, barbarian, bard, magus and monk show their pools here; “＋ Tracker” adds your own counter for anything else.</p>'}`;
 }
 
 /** Delegated click handling for any element holding counters. */
@@ -125,11 +138,16 @@ export function wire(el, c) {
     document.dispatchEvent(new Event('pool-changed'));
   });
   el.addEventListener('click', e => {
-    const t = e.target.closest('[data-res-d],[data-res-reset],[data-res-rest],[data-res-edit],[data-res-edit-clear],[data-tr-new],[data-tr-d],[data-tr-reset],[data-tr-del],[data-gc-d],[data-gc-min],[data-gc-max]');
+    const t = e.target.closest('[data-res-d],[data-res-reset],[data-res-rest],[data-res-edit],[data-res-edit-clear],[data-tr-new],[data-tr-d],[data-tr-reset],[data-tr-del],[data-gc-d],[data-gc-min],[data-gc-max],[data-cps-d]');
     if (!t) return;
     e.preventDefault();
     c.resources ||= {};
     c.trackers ||= [];
+    if (t.dataset.cpsD !== undefined) {
+      const [pi, si] = t.closest('[data-cps]').dataset.cps.split('.');
+      stepStat(c.customPages[pi].stats[si], +t.dataset.cpsD);
+      return changed({ rerender: true });
+    }
     if (t.dataset.trNew !== undefined) { c.trackers.push({ name: '', max: 3, cur: 3 }); return changed({ rerender: true }); }
     if (t.dataset.resRest !== undefined) {
       c.resources = {};

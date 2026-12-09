@@ -7,6 +7,7 @@ import { archetypesOf } from './features.js';
 import { weaponFx, parseCrit, doubleThreat, critLabel, multiplyDice } from './weaponfx.js';
 import { armorFx, wornFx } from './armorfx.js';
 import { wornEffects } from './itemfx.js';
+import { customEffects } from './custompages.js';
 import { autoEffects } from './autofx.js';
 import { canFinesse } from './equipment.js';
 import { featChoice, featsForAttack, stepDice } from './featchoice.js';
@@ -223,6 +224,7 @@ export function compute(c, classesByName, opts = {}) {
     for (const e of m.effects || []) add(e.target, e.value, e.type || 'untyped', m.name, !!e.scale);
   }
   for (const g of c.gear || []) for (const e of wornEffects(g)) add(e.target, e.value, e.type || 'untyped', g.name || 'Item', !!e.scale); // worn magic items
+  for (const e of customEffects(c)) add(e.target, e.value, e.type, e.source, e.scale); // boxes on the player's own pages that are switched on (Custom tab)
   // Feats on the Feats list that give a flat bonus count by themselves. A buff of the same name that is switched on wins, so nothing is counted twice.
   const featName = f => (f.name || '').replace(/\s*\(.*$/, '').trim().toLowerCase();
   const auto = opts.noAuto ? { mods: [], skills: [], classSkills: new Set(), choices: [] } : autoEffects(c);

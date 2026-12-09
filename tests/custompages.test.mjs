@@ -1,10 +1,11 @@
 // The player's own pages (Custom tab): uses a day, rest, old or damaged saves, and the sheet search.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
+import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic, customEffects, pinnedStats, copyEntry, exportPage, importPage, PAGE_TEMPLATES } from '../web/js/custompages.js';
 import { newCharacter, migrate } from '../web/js/model.js';
 import { fullRest } from '../web/js/rest.js';
 import { buildIndex, searchIndex } from '../web/js/searchindex.js';
+import { make, calc } from './helpers.mjs';
 
 test('uses a day: left is the maximum less the spent ones, and spending stays between none and all', () => {
   const e = { ...blankEntry(), name: 'Surge', perDay: 3 };
@@ -50,7 +51,7 @@ test('old saves get an empty list, and a damaged page still opens', () => {
   migrate(bad);
   assert.deepEqual(bad.customPages, [
     { name: 'Sanity', text: '', entries: [], stats: [] },
-    { name: '5', text: '', entries: [{ kind: 'ability', name: 'Dread', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: true, qty: 1, weight: '', value: '', level: '' }], stats: [] },
+    { name: '5', text: '', entries: [{ kind: 'ability', name: 'Dread', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: true, qty: 1, weight: '', value: '', level: '', effects: [], on: true }], stats: [] },
   ]);
 });
 
@@ -172,4 +173,73 @@ test('moving a box puts it where the other one is, and the ones between shift ov
   assert.deepEqual(moveEntry(['a', 'b', 'c', 'd'], 3, 1), ['a', 'd', 'b', 'c'], 'back: d lands before b');
   assert.deepEqual(moveEntry(['a', 'b'], 1, 1), ['a', 'b']);
   assert.deepEqual(moveEntry(['a', 'b'], 0, 5), ['a', 'b'], 'a place that is not there changes nothing');
+});
+
+test('a box’s bonuses count on the sheet while it is switched on', () => {
+  const boon = { ...blankEntry('ability'), name: 'Blessing of the Dawn', effects: [{ target: 'ac', value: 2, type: 'deflection' }, { target: 'will', value: 1, type: 'luck' }] };
+  const c = make({ customPages: [{ ...blankPage('Boons'), entries: [boon] }] });
+  let d = calc(c);
+  assert.equal(d.ac.total, 12, '10 + 2 deflection (a human with Dex 10 and no armor)');
+  assert.equal(d.ac.touch, 12, 'deflection counts against touch attacks');
+  assert.equal(d.saves.will.total, 1, 'no levels, Wis 10: 0 + 1 luck');
+  boon.on = false;
+  d = calc(c);
+  assert.deepEqual([d.ac.total, d.saves.will.total], [10, 0], 'switched off: nothing');
+});
+
+test('a box’s deflection bonus does not stack with a ring’s: the better one counts', () => {
+  const boon = { ...blankEntry('item'), name: 'Aegis charm', effects: [{ target: 'ac', value: 2, type: 'deflection' }] };
+  const c = make({ customPages: [{ ...blankPage('Relics'), entries: [boon] }],
+    modifiers: [{ name: 'Shield of Faith', active: true, effects: [{ target: 'ac', value: 3, type: 'deflection' }] }] });
+  assert.equal(calc(c).ac.total, 13, '10 + the better deflection bonus (3), not 10 + 2 + 3');
+});
+
+test('notes give no bonuses, and customEffects names where each comes from', () => {
+  const c = newCharacter();
+  c.customPages = [{ ...blankPage('x'), entries: [
+    { ...blankEntry('note'), name: 'Rule', effects: [{ target: 'ac', value: 9, type: 'untyped' }] },
+    { ...blankEntry('feat'), name: '', effects: [{ target: 'init', value: 2 }] }] }];
+  assert.deepEqual(customEffects(c), [{ source: 'Feat or trait', target: 'init', value: 2, type: 'untyped', scale: false }]);
+});
+
+test('pinned attributes are listed for the Overview with their page', () => {
+  const c = newCharacter();
+  c.customPages = [{ ...blankPage('Mythic'), stats: [{ ...blankStat(), name: 'Tier', cur: 2 }, { ...blankStat(), name: 'Power', cur: 3, max: 7, pin: true }] },
+    { ...blankPage(''), stats: [{ ...blankStat(), name: 'Hero points', cur: 1, max: 3, pin: true }] }];
+  assert.deepEqual(pinnedStats(c).map(x => [x.stat.name, x.page, x.pi, x.si]), [['Power', 'Mythic', 0, 1], ['Hero points', 'Page 2', 1, 0]]);
+});
+
+test('a copy of a box is the same thing, unspent, and its own object', () => {
+  const e = { ...blankEntry('item'), name: 'Wand', perDay: 50, used: 12, effects: [{ target: 'ac', value: 1, type: 'untyped' }] };
+  const copy = copyEntry(e);
+  assert.deepEqual([copy.name, copy.used, copy.perDay, copy.kind], ['Wand (copy)', 0, 50, 'item']);
+  copy.effects[0].value = 5;
+  assert.equal(e.effects[0].value, 1, 'changing the copy leaves the original alone');
+});
+
+test('a shared page comes back the same with nothing spent, and a file that is not one is refused', () => {
+  const p = { ...blankPage('Mythic'), text: 'rules', stats: [{ ...blankStat(), name: 'Tier', cur: 3 }], entries: [{ ...blankEntry('ability'), name: 'Surge', roll: '1d6', perDay: 3, used: 2 }] };
+  const back = importPage(JSON.parse(JSON.stringify(exportPage(p))));
+  assert.deepEqual(back, { ...p, entries: [{ ...p.entries[0], used: 0 }] });
+  assert.equal(p.entries[0].used, 2, 'sharing does not touch your own page');
+  assert.throws(() => importPage({ name: 'A character', levelUps: [] }), /not a custom page file/);
+  assert.throws(() => importPage(null), /not a custom page file/);
+  const odd = importPage({ format: 'cookies-sheets-page', version: 1, page: { name: 7, entries: 'x', stats: [null, { name: 'A' }] } });
+  assert.deepEqual([odd.name, odd.entries, odd.stats.length], ['7', [], 1], 'a damaged file is tidied, not trusted');
+});
+
+test('every ready-made page is a whole page, new each time, and its rolls can be rolled', () => {
+  assert.equal(PAGE_TEMPLATES[0].key, 'blank');
+  for (const t of PAGE_TEMPLATES) {
+    const p = t.make();
+    assert.notEqual(t.make(), p, `${t.name}: a new page each time`);
+    const tidy = importPage(exportPage(p));
+    assert.deepEqual(tidy, p, `${t.name}: nothing missing from the page`);
+    const c = newCharacter(); c.customPages = [p];
+    for (const e of p.entries) for (const r of parseRolls(e.roll, rollVars(c, {}))) assert.ok(r.expr, `${t.name}: ${e.name} rolls`);
+  }
+  const mythic = PAGE_TEMPLATES.find(t => t.key === 'mythic').make();
+  assert.deepEqual(mythic.stats.map(x => [x.name, x.cur, x.max]), [['Mythic tier', 1, ''], ['Mythic power', 5, 5]], 'tier 1: 3 + 2 x 1 = 5 mythic power');
+  const hero = PAGE_TEMPLATES.find(t => t.key === 'hero').make();
+  assert.deepEqual([hero.stats[0].cur, hero.stats[0].max], [1, 3], 'start with 1 hero point, 3 at most');
 });
