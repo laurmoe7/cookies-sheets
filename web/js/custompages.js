@@ -4,8 +4,8 @@
 // `text` is the page's free notes. A stat is an attribute as on a Roll20 sheet: a named number, with a maximum when `max` is not ''
 // (`rest`: a night's rest fills it back up). An entry is one ability, boon or rule; `tag` is a short label of the player's own ("Mythic",
 // "Swift action"), `perDay` its uses a day ('' or 0 = not counted) and `used` how many are spent since the last rest.
-// `roll` is its dice, one or more formulas apart by ';': "Attack: 1d20+@{str}+@{Tier}; Damage: 2d6+3". @{name} is an attribute of any
-// page (@{name|max} its maximum) or a number of the sheet (rollVars), as in a Roll20 macro.
+// `roll` is its dice, one or more formulas apart by ';': "Attack: 1d20+@{str}+@{Tier}; Damage: 2d6+@{level}/2". @{name} is an attribute
+// of any page (@{name|max} its maximum) or a number of the sheet (rollVars), as in a Roll20 macro; arithmetic() does the sums.
 
 import { parseDice } from './dice.js';
 
@@ -67,47 +67,126 @@ export function stepStat(x, n) {
 // ---- roll formulas ----
 
 const key = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-const SHEET_VARS = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'level', 'bab'];
+const ABILS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
-/** The names a roll formula may use, each a whole number: the sheet's ability modifiers (str...cha), level and bab from compute()'s
- *  result `d`, then every page's attributes by name (and "name|max"). An attribute named like a sheet number wins. */
+/** The sheet numbers a formula may name besides the ability modifiers and the skills (shown in the Roll box's help). */
+export const SHEET_VAR_NAMES = ['level', 'bab', 'fort', 'ref', 'will', 'ac', 'touch', 'flat', 'init', 'cmb', 'cmd', 'hp', 'speed'];
+
+/**
+ * The names a roll formula may use, each a whole number, read from compute()'s result `d` (nothing is worked out here):
+ * the ability modifiers (str...cha) and scores ("str score"), level, bab, the saves, AC (ac, touch, flat), init, cmb, cmd, hp (the
+ * maximum), speed, and every skill by its name ("stealth", "knowledge (arcana)"). Then every page's attributes by name (and "name|max");
+ * an attribute named like a sheet number wins.
+ */
 export function rollVars(c, d = {}) {
-  const v = {};
-  for (const a of SHEET_VARS.slice(0, 6)) v[a] = Math.trunc(num(d.abilities?.[a]?.mod));
-  v.level = Math.trunc(num(d.level)); v.bab = Math.trunc(num(d.bab));
+  const v = {}, int = n => Math.trunc(num(n));
+  for (const [k, s] of Object.entries(d.skills || {})) v[key(k)] = int(s?.total);
+  for (const a of ABILS) { v[a] = int(d.abilities?.[a]?.mod); v[a + ' score'] = int(d.abilities?.[a]?.score); }
+  Object.assign(v, {
+    level: int(d.level), bab: int(d.bab), fort: int(d.saves?.fort?.total), ref: int(d.saves?.ref?.total), will: int(d.saves?.will?.total),
+    ac: int(d.ac?.total), touch: int(d.ac?.touch), flat: int(d.ac?.flat), init: int(d.init), cmb: int(d.cmb), cmd: int(d.cmd), hp: int(d.hp?.max), speed: int(d.speed),
+  });
   for (const p of c?.customPages || []) for (const x of p.stats || []) {
     const k = key(x.name);
     if (!k) continue;
-    v[k] = Math.trunc(num(x.cur));
-    if (hasMax(x)) v[k + '|max'] = Math.trunc(num(x.max));
+    v[k] = int(x.cur);
+    if (hasMax(x)) v[k + '|max'] = int(x.max);
   }
   return v;
 }
-export const SHEET_VAR_NAMES = SHEET_VARS;
 
-const DICE = /^([+-]?(\d*d\d+|\d+))+$/;
+const FUNCS = { floor: Math.floor, ceil: Math.ceil, round: Math.round, abs: Math.abs, min: Math.min, max: Math.max };
+
+/** Plain arithmetic: numbers, + - * /, brackets and floor, ceil, round, abs, min, max. Returns the number, or throws on anything else. */
+export function arithmetic(text) {
+  const toks = String(text).match(/\d+\.?\d*|[a-z]+|[-+*/(),]|\S/g) || [];
+  let i = 0;
+  const bad = () => { throw new Error('Use dice, numbers, + − × ÷ and brackets, like 1d20+5 or 2d6+@{level}/2'); };
+  const sum = () => { let a = prod(); while (toks[i] === '+' || toks[i] === '-') a = toks[i++] === '+' ? a + prod() : a - prod(); return a; };
+  const prod = () => { let a = unary(); while (toks[i] === '*' || toks[i] === '/') a = toks[i++] === '*' ? a * unary() : a / unary(); return a; };
+  const unary = () => (toks[i] === '-' ? (i++, -unary()) : toks[i] === '+' ? (i++, unary()) : atom());
+  const atom = () => {
+    const t = toks[i++];
+    if (t === undefined) bad();
+    if (/^\d/.test(t)) return parseFloat(t);
+    if (t === '(') { const a = sum(); if (toks[i++] !== ')') bad(); return a; }
+    if (FUNCS[t] && toks[i] === '(') {
+      i++;
+      const args = [sum()];
+      while (toks[i] === ',') { i++; args.push(sum()); }
+      if (toks[i++] !== ')') bad();
+      return FUNCS[t](...args);
+    }
+    return bad();
+  };
+  const out = sum();
+  if (i < toks.length || !Number.isFinite(out)) bad();
+  return out;
+}
+
+/** "1d20+(3+1)*2-d4" cut at the + and − outside brackets: [{neg, body}]. */
+function topTerms(s) {
+  const terms = [];
+  let depth = 0, start = 0, neg = false;
+  const push = end => { if (end > start) terms.push({ neg, body: s.slice(start, end) }); };
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if ((ch === '+' || ch === '-') && depth === 0 && (i === start ? true : !'*/,('.includes(s[i - 1]))) {
+      if (i === start) { if (ch === '-') neg = !neg; start = i + 1; continue; } // a sign in front of the term: "--2", "+-2"
+      push(i);
+      neg = ch === '-'; start = i + 1;
+    }
+  }
+  push(s.length);
+  return terms;
+}
+
+/** True for "(...)" or "floor(...)" as a whole: the first bracket closes at the very end. */
+function oneGroup(s) {
+  const open = s.indexOf('(');
+  if (open < 0 || !s.endsWith(')') || (open > 0 && !FUNCS[s.slice(0, open)])) return false;
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')' && --depth === 0) return i === s.length - 1;
+  }
+  return false;
+}
 
 /**
  * An entry's `roll` text as the rolls it offers: [{label, expr}] with `expr` ready for the dice roller ("1d20+7"), or
- * [{label, error}] when a formula cannot be rolled (an unknown @{name}, or something that is not dice and numbers).
+ * [{label, error}] when a formula cannot be rolled (an unknown @{name}, or something that is not dice and arithmetic).
+ * The dice stay dice (their number may be worked out: "(@{level}/2)d6"); everything else is added up into one number, each
+ * term rounded down first, as fractions are in Pathfinder ("@{level}/2" at 5th level is 2).
  */
 export function parseRolls(text, vars = {}) {
   return String(text ?? '').split(/[;\n]/).map(s => s.trim()).filter(Boolean).map(part => {
     const m = part.match(/^([^:{}]*):(.*)$/);
     const label = m ? m[1].trim() : '';
     const missing = [];
-    let expr = (m ? m[2] : part).replace(/@\{([^}]*)\}/g, (_, n) => {
+    const s = (m ? m[2] : part).replace(/@\{([^}]*)\}/g, (_, n) => {
       const k = key(n).replace(/\s*\|\s*/, '|');
       if (!(k in vars)) { missing.push(n.trim()); return '0'; }
-      return String(vars[k]);
-    }).toLowerCase().replace(/\s+/g, '');
+      return `(${vars[k]})`; // in brackets, so a negative number stays one number
+    }).toLowerCase().replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/');
     if (missing.length) return { label, error: `No attribute called ${missing.map(n => `“${n}”`).join(', ')}` };
-    // an attribute may be negative: 1d20+-2 is 1d20-2
-    for (let was = ''; was !== expr;) { was = expr; expr = expr.replace(/\+-|-\+/g, '-').replace(/--/g, '+').replace(/\+\+/g, '+'); }
-    if (!expr) return { label, error: 'Nothing to roll' };
-    if (!DICE.test(expr)) return { label, error: 'Use dice and numbers, like 1d20+5 or 2d6+@{name}' };
-    if (/^\d+(?![\dd])/.test(expr)) expr = '+' + expr; // "5+1d6": the roller reads a leading number only with its sign
-    try { parseDice(expr); } catch (e) { return { label, error: e.message }; }
-    return { label, expr };
+    if (!s) return { label, error: 'Nothing to roll' };
+    try {
+      const dice = [];
+      let flat = 0;
+      for (const t of topTerms(s)) {
+        const die = t.body.match(/^(.*)d(\d+)$/);
+        if (die) {
+          if (!/^\d*$/.test(die[1]) && !oneGroup(die[1])) throw new Error('Dice cannot be multiplied or divided. For the number of dice use brackets: (@{level}/2)d6');
+          const n = die[1] === '' ? 1 : Math.trunc(arithmetic(die[1]));
+          if (n) dice.push(`${(n < 0) !== t.neg ? '-' : dice.length ? '+' : ''}${Math.abs(n)}d${die[2]}`);
+        } else flat += (t.neg ? -1 : 1) * Math.trunc(arithmetic(t.body));
+      }
+      const expr = dice.join('') + (flat || !dice.length ? (flat < 0 ? '-' : '+') + Math.abs(flat) : '');
+      parseDice(expr); // the roller's own limits (how many dice, how many sides)
+      return { label, expr };
+    } catch (e) { return { label, error: e.message }; }
   });
 }

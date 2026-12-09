@@ -23,7 +23,8 @@ function usesHtml(e, path) {
 }
 
 const ROLL_HELP = 'Dice to roll, like 1d20+5. Several go apart by “;” and may have a name: Attack: 1d20+@{str}; Damage: 2d6+3. '
-  + '@{name} is the number of an attribute on any of your pages (@{name|max} its maximum); @{str}, @{dex}, @{con}, @{int}, @{wis} and @{cha} are your ability modifiers, @{level} your level and @{bab} your base attack bonus.';
+  + '@{name} is the number of an attribute on any of your pages (@{name|max} its maximum); From the sheet: @{str} to @{cha} (ability modifiers; @{str score} for the score), @{level}, @{bab}, @{fort}, @{ref}, @{will}, @{ac}, @{touch}, @{flat}, @{init}, @{cmb}, @{cmd}, @{hp}, @{speed} and any skill by name, like @{stealth}. '
+  + 'Sums work too: + − * / and brackets, floor(), ceil(), round(), min(), max(). Fractions round down: 2d6+@{level}/2, or (@{level}/2)d6 for the number of dice.';
 
 /** The roll buttons under an entry's Roll box, or what is wrong with a formula. */
 function rollsHtml(e, vars) {

@@ -38,7 +38,8 @@ export const CHANGELOG = [
       'Custom: a new Custom tab for your campaign’s own rules. Make and name pages (Mythic, Boons, House rules…) and add abilities with a label, a description and uses a day, which a rest gives back.',
       'Custom: each page has its own notes box, and the sheet search finds what is on your pages.',
       'Custom: attributes, as on a Roll20 sheet: numbers of your own with − and ＋ and an optional maximum (Mythic tier 3, Sanity 40 / 60), which a rest can refill.',
-      'Custom: an ability can have dice to roll (Attack: 1d20+@{str}+@{Mythic tier}; Damage: 2d6+3). @{name} is one of your attributes, or your ability modifiers, level and base attack bonus.',
+      'Custom: an ability can have dice to roll (Attack: 1d20+@{str}+@{Mythic tier}; Damage: 2d6+3). @{name} is one of your attributes or a number from the sheet.',
+      'Custom: roll formulas can name saves, AC, initiative, CMB, CMD, hit points, speed and any skill (@{stealth}), and do sums: 2d6+@{level}/2, (@{level}/2)d6, max(@{str}, @{dex}).',
     ],
   },
   {

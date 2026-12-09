@@ -1,7 +1,7 @@
 // The player's own pages (Custom tab): uses a day, rest, old or damaged saves, and the sheet search.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls } from '../web/js/custompages.js';
+import { blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
 import { newCharacter, migrate } from '../web/js/model.js';
 import { fullRest } from '../web/js/rest.js';
 import { buildIndex, searchIndex } from '../web/js/searchindex.js';
@@ -91,11 +91,11 @@ test('a roll formula takes its numbers from the attributes and from the sheet', 
   const v = rollVars(withStats(), D);
   assert.deepEqual([v.str, v.dex, v.level, v.bab, v['mythic tier'], v.power, v['power|max']], [4, -1, 9, 6, 3, 2, 9]);
   assert.deepEqual(parseRolls('Attack: 1d20 + @{bab} + @{str} + @{Mythic Tier}; Damage: 2d6+@{str}', v),
-    [{ label: 'Attack', expr: '1d20+6+4+3' }, { label: 'Damage', expr: '2d6+4' }], 'bab 6, Str +4, tier 3');
+    [{ label: 'Attack', expr: '1d20+13' }, { label: 'Damage', expr: '2d6+4' }], 'bab 6 + Str 4 + tier 3 = 13');
   assert.deepEqual(parseRolls('@{mythic  tier}d6 + @{Power|max}', v), [{ label: '', expr: '3d6+9' }], 'names ignore case and spacing; an attribute can be the number of dice');
-  assert.deepEqual(parseRolls('d20+@{dex}', v), [{ label: '', expr: 'd20-1' }], 'a negative modifier: +-1 is -1');
-  assert.deepEqual(parseRolls('d20-@{dex}', v), [{ label: '', expr: 'd20+1' }], 'minus a negative adds');
-  assert.deepEqual(parseRolls('5+1d6', v), [{ label: '', expr: '+5+1d6' }], 'a leading number keeps its place in the total');
+  assert.deepEqual(parseRolls('d20+@{dex}', v), [{ label: '', expr: '1d20-1' }], 'a negative modifier: +-1 is -1');
+  assert.deepEqual(parseRolls('d20-@{dex}', v), [{ label: '', expr: '1d20+1' }], 'minus a negative adds');
+  assert.deepEqual(parseRolls('5+1d6', v), [{ label: '', expr: '1d6+5' }], 'a leading number keeps its place in the total');
   assert.deepEqual(parseRolls('  ', v), []);
 });
 
@@ -108,7 +108,33 @@ test('a formula that cannot be rolled says why instead of rolling something else
   const v = rollVars(withStats(), D);
   assert.match(parseRolls('1d20+@{Tear}', v)[0].error, /No attribute called “Tear”/);
   assert.ok(parseRolls('1d20+banana', v)[0].error);
-  assert.ok(parseRolls('@{str}*2', v)[0].error, 'no multiplying');
+  assert.ok(parseRolls('2*1d6', v)[0].error, 'dice cannot be multiplied');
+  assert.ok(parseRolls('1d20+(2', v)[0].error, 'a bracket left open');
+  assert.ok(parseRolls('1d20+1/0', v)[0].error, 'dividing by nothing');
   assert.ok(parseRolls('500d6', v)[0].error, 'more dice than the roller takes');
   assert.equal(parseRolls('Hit: 1d20; Oops: x', v)[0].expr, '1d20', 'one bad formula does not spoil the others');
+});
+
+test('formulas do arithmetic: multiply, divide, brackets and floor, each term rounded down', () => {
+  const v = rollVars(withStats(), D);
+  assert.equal(arithmetic('2+3*4'), 14, 'times before plus');
+  assert.equal(arithmetic('(2+3)*4'), 20);
+  assert.equal(arithmetic('max(1, floor(9/2)) - min(2, 7)'), 2, 'max(1, 4) - 2');
+  assert.throws(() => arithmetic('2+banana'));
+  assert.deepEqual(parseRolls('1d20 + @{level}/2 + @{str}*2', v), [{ label: '', expr: '1d20+12' }], 'level 9 / 2 = 4 (rounded down), Str 4 x 2 = 8');
+  assert.deepEqual(parseRolls('(@{level}/2)d6 + @{Mythic Tier}', v), [{ label: '', expr: '4d6+3' }], '9 / 2 = 4 dice, tier 3');
+  assert.deepEqual(parseRolls('1d8 + 1/2 + 1/2', v), [{ label: '', expr: '1d8' }], 'each half rounds down to 0 on its own');
+  assert.deepEqual(parseRolls('2d6 - 1d4 - @{level}/2', v), [{ label: '', expr: '2d6-1d4-4' }]);
+  assert.deepEqual(parseRolls('1d20+max(@{str}, @{dex})', v), [{ label: '', expr: '1d20+4' }], 'the better of Str +4 and Dex -1');
+  assert.deepEqual(parseRolls('@{str}*2', v), [{ label: '', expr: '+8' }], 'no dice at all: a plain number');
+});
+
+test('formulas can name saves, AC, skills and the other sheet numbers', () => {
+  const d = { ...D, saves: { fort: { total: 7 }, ref: { total: 3 }, will: { total: 5 } }, ac: { total: 19, touch: 11, flat: 18 }, init: 2, cmb: 10, cmd: 21,
+    hp: { max: 67 }, speed: 30, skills: { Stealth: { total: 12 }, 'Knowledge (arcana)': { total: 6 } } };
+  d.abilities.str.score = 18;
+  const v = rollVars(newCharacter(), d);
+  assert.deepEqual([v.fort, v.ref, v.will, v.ac, v.touch, v.flat, v.init, v.cmb, v.cmd, v.hp, v.speed, v.stealth, v['knowledge (arcana)'], v['str score']],
+    [7, 3, 5, 19, 11, 18, 2, 10, 21, 67, 30, 12, 6, 18]);
+  assert.deepEqual(parseRolls('Sneak: 1d20+@{Stealth}+@{Knowledge (Arcana)}', v), [{ label: 'Sneak', expr: '1d20+18' }], '12 + 6');
 });
