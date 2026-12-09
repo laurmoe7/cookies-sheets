@@ -256,6 +256,7 @@ input.sub { margin-left: 6px; font-size: 12px; padding: 2px 5px; }
 .nb:active { transform: scale(.96); }
 .rchip { font: inherit; font-size: 12px; cursor: pointer; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
 .rchip:hover { border-color: var(--accent); color: var(--accent); }
+.rchip.full-atk { margin-left: 8px; vertical-align: middle; } /* the Full button beside a weapon's attack number */
 .rchip.go { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 /* The Discord switch (roll bar and roll window): blue while sending; plain when local only, and red when you point at it, since a click would change it. */
 .rchip.dchip.on { background: #5865f2; border-color: #5865f2; color: #fff; }

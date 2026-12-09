@@ -122,8 +122,9 @@ test('the roll window offers attack modifiers only on attacks', async () => {
   assert.ok(names(presetsFor(true)).includes('not proficient') && names(presetsFor(true)).includes('2nd range increment'));
   assert.ok(!names(presetsFor(false)).includes('not proficient'), 'a saving throw is not affected by weapon proficiency');
   assert.ok(names(presetsFor(false)).includes('aid another'), 'aid another applies to saves and skills too');
-  assert.ok(!names(MOD_PRESETS).some(n => /charging|shaken|sickened|fighting defensively/.test(n)), 'conditions kept on the Buffs & Conditions tab are not repeated');
-  assert.ok(['flanking', 'you are prone', 'dazzled'].every(n => names(presetsFor(true)).includes(n)), 'one-roll situations live in the roll window');
+  assert.ok(!names(MOD_PRESETS).some(n => /shaken|sickened|fighting defensively/.test(n)), 'conditions kept on the Buffs & Conditions tab are not repeated');
+  assert.ok(['flanking', 'you are prone', 'dazzled', 'charging'].every(n => names(presetsFor(true)).includes(n)), 'one-roll situations live in the roll window');
+  assert.ok(!names(presetsFor(false)).includes('charging'), 'a charge only helps the attack roll');
   assert.ok(MOD_PRESETS.every(m => m.n !== 0));
 });
 
@@ -166,6 +167,51 @@ test('the damage window offers what the character can use: class abilities only 
   const vital = bab => damagePresets({}, bab).filter(p => p.extraBase).map(p => p.extraBase);
   assert.deepEqual([vital(5), vital(6), vital(11), vital(16)], [[], [1], [1, 2], [1, 2, 3]]);
   assert.equal(damagePresets({}, 0).filter(p => p.group === 'favored').length, 4, '+2, +4, +6, +8');
+});
+
+test('charge attack bonuses: +2, a cavalier’s +4 mounted, Death from Above’s +5, Horde Charge on top', async () => {
+  const { presetsFor, featSet, togglePreset, MOD_PRESETS } = await import('../web/js/dice.js');
+  const bonus = who => Object.fromEntries(presetsFor(true, null, who).filter(m => m.group === 'charge' || /charge/i.test(m.label)).map(m => [m.label, m.n]));
+  assert.deepEqual(bonus({}), { charging: 2 }, 'anyone: +2 on the attack at the end of a charge (Core Rulebook)');
+  assert.equal(bonus({ levels: { Cavalier: 2 } })['mounted charge (Cavalier’s Charge)'], undefined, 'Cavalier’s Charge arrives at cavalier level 3');
+  assert.equal(bonus({ levels: { Cavalier: 3 } })['mounted charge (Cavalier’s Charge)'], 4, 'cavalier 3: +4 on a mounted charge instead of +2');
+  const feats = featSet([{ name: 'Death from Above' }, { name: 'Horde Charge' }]);
+  assert.equal(bonus({ feats })['charge from above (Death from Above)'], 5, 'Death from Above: +5 in place of charge and higher ground');
+  assert.equal(bonus({ feats })['Horde Charge'], 2, 'Horde Charge: +2 more, in addition to the charge bonus');
+  assert.deepEqual(bonus({ buffs: new Set(['charging']) }), {}, 'the Charging buff already adds +2: no second charge bonus');
+  assert.deepEqual(bonus({ feats, buffs: new Set(['charging']) }), { 'Horde Charge': 2 }, 'Horde Charge still adds on top of the buff');
+  const p = label => MOD_PRESETS.find(m => m.label === label);
+  let on = togglePreset([], p('charging'));
+  on = togglePreset(on, p('higher ground'));
+  assert.deepEqual(on.map(m => m.n), [2, 1], 'charging downhill: +2 and +1');
+  on = togglePreset(on, p('charge from above (Death from Above)'));
+  assert.deepEqual(on.map(m => m.label), ['charge from above (Death from Above)'], 'Death from Above replaces both the charge and higher ground bonuses');
+  on = togglePreset(on, p('higher ground'));
+  assert.deepEqual(on.map(m => m.label), ['higher ground'], 'and higher ground takes it off again');
+  assert.deepEqual(togglePreset(togglePreset([], p('charging')), p('charging')), [], 'a second click turns it off');
+});
+
+test('charge damage: Horde Charge, Improved Charging Hurler, and a mounted charge’s double or triple damage', async () => {
+  const { damagePresets, featSet, combineMults, weaponDamageExpr, addDamageMods } = await import('../web/js/dice.js');
+  const charge = (lv, feats, w) => Object.fromEntries(damagePresets(lv, 6, { feats: featSet(feats.map(name => ({ name }))), ...w })
+    .filter(m => m.chargeMult || /charg/i.test(m.label)).map(m => [m.label, m.chargeMult || m.n]));
+  assert.deepEqual(charge({}, [], {}), {}, 'no feats and no lance: nothing');
+  assert.deepEqual(charge({}, [], { lance: true }), { lance: 2 }, 'a lance deals double damage on a mounted charge');
+  assert.deepEqual(charge({}, ['Spirited Charge'], {}), { 'Spirited Charge': 2 }, 'Spirited Charge: double damage with a melee weapon');
+  assert.deepEqual(charge({}, ['Spirited Charge'], { lance: true }), { 'Spirited Charge': 3 }, 'triple with a lance, which already counts the lance’s double');
+  assert.deepEqual(charge({}, ['Spirited Charge'], { ranged: true }), {}, 'not with a ranged weapon');
+  assert.deepEqual(charge({ Cavalier: 20 }, [], { lance: true }), { 'Supreme Charge': 3 }, 'cavalier 20: double, triple with a lance');
+  assert.deepEqual(charge({}, ['Horde Charge'], {}), { 'Horde Charge': 2 }, 'Horde Charge: +2 damage');
+  assert.deepEqual(charge({}, ['Improved Charging Hurler'], { ranged: true }), { 'Improved Charging Hurler': 2 }, '+2 damage on a thrown charge within 30 feet');
+  assert.equal(combineMults(2, 2), 3, 'double and double make triple (each multiplier past the first adds its extra)');
+  assert.equal(combineMults(3, 3), 5, 'a ×3 crit on a triple-damage charge: 1 + 2 + 2 = ×5');
+  assert.equal(combineMults(1, 2), 2, 'no crit: just the charge');
+  const lance = { dice: '1d8', bonus: 17, extras: [{ dice: '1d6' }], critExtras: [{ dice: '2d10' }] };
+  assert.equal(weaponDamageExpr(lance, 3), '3d8+51+1d6', 'Spirited Charge with a lance: 1d8+17 ×3 = 3d8+51; flaming’s 1d6 once');
+  assert.equal(weaponDamageExpr(lance, 5, true), '5d8+85+1d6+2d10', 'and a ×3 crit: ×5 = 5d8+85, flaming once, the flaming burst’s 2d10 added');
+  assert.equal(weaponDamageExpr({ dice: '', bonus: 3 }, 2), '', 'no dice to multiply');
+  assert.equal(addDamageMods('2d8+10', [{ label: 'smite evil', n: 5, crit: true }, { label: 'sneak attack', dice: '2d6' }], '1d8', 2), '2d8+10+10+2d6',
+    'a double-damage charge doubles smite (5 → 10) but not sneak attack');
 });
 
 test('typed damage modifiers: a number or dice, nothing else', async () => {

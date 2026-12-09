@@ -408,6 +408,7 @@ export function compute(c, classesByName, opts = {}) {
       attack: attacks[0], attacks, ability: abil,
       attackText: attacks.map(sign).join('/'),
       damageText: `${w.damage || '—'}${dmgFlat(dmgBonus)}${extraText}`,
+      dice: w.damage || '', // after Improved Natural Attack's step: what a critical hit, a mounted charge or Vital Strike multiplies
       dmgBonus, extras: fx.extras, fxSummary: fx.summary, fxWarn: fx.warn,
       crit: crit ? critLabel(crit) : '', critMin: crit ? crit.min : 20,
       // Dice and bonuses are multiplied on a critical hit; extra dice from enchantments (flaming, bane...) are not, and bursts add their own.

@@ -8,7 +8,7 @@
 //   data-roll-weapon="2" data-roll-kind="attack|damage|full"   a weapon row
 // The roll bar (in the buff strip) holds Advantage / Disadvantage for the next d20 roll, the Modifier chip (situational + and -, such as
 // not being proficient or shooting past a range increment), the dice box, and the Discord switch.
-import { rollMessage, rollMany, bonusText, addMods, modsLabel, MOD_PRESETS, adjustPreset, presetsFor, sendName, parseDice, damagePresets, parseDamageMod, addDamageMods, damageLabel } from './dice.js';
+import { rollMessage, rollMany, bonusText, addMods, modsLabel, MOD_PRESETS, adjustPreset, presetsFor, presetOk, togglePreset, featSet, combineMults, weaponDamageExpr, sendName, parseDice, damagePresets, parseDamageMod, addDamageMods, damageLabel } from './dice.js';
 import { parseCrit, multiplyDice } from './weaponfx.js';
 import { spellInfo, touchDeliveries } from './spellinfo.js';
 import { state, changed } from './app.js';
@@ -76,7 +76,10 @@ function syncBar() {
 const withMode = expr => { expr = addMods(expr, modsTotal()); return mode && /^d20/.test(expr) ? mode + ' ' + expr : expr; };
 const withModLabel = (label, expr) => (mods.length && /^d20/.test(expr) ? [label, modsLabel(mods)].filter(Boolean).join(' ') : label);
 /** Preset chips in two rows: bonuses, then penalties. */
-const hasTwf = () => (state.char?.feats || []).some(f => /^two-weapon fighting$/i.test(String(f.name || '').replace(/\s*\(.*$/, '').trim()));
+const hasTwf = () => featSet(state.char?.feats).has('two-weapon fighting');
+/** The character, for the presets that need a feat or class level (presetOk). A companion's roll gets none of them. */
+const whoRolls = (scope = '') => (scope ? {} : { feats: featSet(state.char?.feats), levels: state.derived?.classLevels || {},
+  buffs: new Set((state.char?.modifiers || []).filter(m => m.active).map(m => String(m.name || '').toLowerCase())) });
 /** One labelled row of the roll windows' grid (label on the left, chips or boxes on the right). */
 const rwRow = (label, html, cls = '') => '<div class="rw-lab ' + cls + '">' + label + '</div><div class="rw-val">' + html + '</div>';
 const presetGroups = list => [['Bonuses', 'plus', list.filter(m => m.n > 0)], ['Penalties', 'minus', list.filter(m => adjustPreset(m, hasTwf()).n < 0)]]
@@ -89,7 +92,7 @@ const keepToggle = () => toggle('mod-keep', keepMods, 'Keep modifiers', '', 'Kee
 const customRow = (wd = false) => rwRow('Custom', '<input id="mod-n" class="' + (wd ? 'w5' : 'w3') + '" type="' + (wd ? 'text' : 'number') + '" placeholder="' + (wd ? '2d6 or ±' : '±') + '" aria-label="Modifier" ' + (wd ? 'title="A number, or dice such as 2d6 for precision or other extra damage"' : '') + '><input id="mod-label" class="grow" placeholder="Reason (optional)" autocomplete="off" aria-label="Reason"><button class="btn small" id="mod-add">Add</button>', 'custom');
 const nowLine = () => mods.length ? rwRow('Now', '<span class="rw-now"><b>' + esc(bonusText(modsTotal()) || '+0') + '</b> <span class="muted">from ' + esc(mods.map(m => m.label + ' ' + bonusText(m.n)).join(', ')) + '</span></span>') : '';
 const modeChips = attr => '<button class="rchip ' + (mode === 'adv' ? 'on' : '') + '" ' + attr + '="adv" title="Roll the d20 twice and keep the higher">Advantage</button><button class="rchip ' + (mode === 'dis' ? 'on' : '') + '" ' + attr + '="dis" title="Roll the d20 twice and keep the lower">Disadvantage</button>';
-const LASTING = 'Lasting effects (charging, shaken, power attack…) come from the Buffs &amp; Conditions tab by themselves.';
+const LASTING = 'Lasting effects (shaken, power attack, haste…) come from the Buffs &amp; Conditions tab by themselves.';
 
 const afterRoll = () => { mode = ''; if (!keepMods) mods = []; syncBar(); };
 
@@ -109,7 +112,7 @@ function modsWindow() {
   modal('Roll modifier', (body, close) => {
     const draw = () => {
       body.innerHTML = `<p class="small muted rw-intro">Added to your d20 rolls (attacks, saves, skills, checks) ${keepMods ? 'until you clear it' : 'for the next roll only'}.</p>
-        <div class="rw-grid">${rwRow('Roll', modeChips('data-rmode'))}${presetGroups(MOD_PRESETS)}${customRow()}${nowLine() || rwRow('Now', '<span class="rw-now muted">No modifier set.</span>')}</div>
+        <div class="rw-grid">${rwRow('Roll', modeChips('data-rmode'))}${presetGroups(MOD_PRESETS.filter(m => presetOk(m, whoRolls())))}${customRow()}${nowLine() || rwRow('Now', '<span class="rw-now muted">No modifier set.</span>')}</div>
         <div class="rw-foot"><div class="rw-opts">${keepToggle()}</div><span class="rw-btns"><button class="btn small" id="mod-clear">Clear</button><button class="btn primary small" id="mod-done">Done</button></span></div>`;
     };
     draw();
@@ -123,9 +126,7 @@ function modsWindow() {
       const am = e.target.closest('[data-rmode]');
       if (am) mode = mode === am.dataset.rmode ? '' : am.dataset.rmode;
       else if (p) {
-        const m = MOD_PRESETS[+p.dataset.modPreset], had = mods.some(x => x.label === m.label);
-        mods = mods.filter(x => x.label !== m.label && !(m.group && x.group === m.group)); // one range increment at a time
-        if (!had) mods.push({ ...adjustPreset(m, hasTwf()) });
+        mods = togglePreset(mods, MOD_PRESETS[+p.dataset.modPreset], hasTwf()); // one range increment (or charge bonus) at a time
       } else if (e.target.closest('#mod-add')) add();
       else if (e.target.closest('#mod-clear')) { mods = []; mode = ''; }
       else if (e.target.closest('#mod-done')) { syncBar(); return close(); }
@@ -157,7 +158,13 @@ function plan(el) {
       const normal = { expr: String(dw.damageText).replace(/\s/g, ''), label: `${name} damage` };
       const crit = dw.critText ? { expr: String(dw.critText).replace(/\s/g, ''), label: `${name} critical damage (${dw.crit})`, mult: parseCrit(dw.crit)?.mult || 2 } : null;
       const first = ds.rollKind === 'crit' && crit ? crit : normal;
-      return { ...first, parts: d.bd?.[`weapons.${i}.damage`], weaponDamage: { normal, crit, base: w.damage, startCrit: first === crit, presets: damagePresets(d.classLevels, d.bab) } };
+      const lance = /\blance\b/i.test(w.name || ''), canMult = !!multiplyDice(dw.dice, 2); // a mounted charge multiplies the dice, so they must be plain dice
+      const all = damagePresets(d.classLevels, d.bab, { feats: featSet(c.feats), lance, ranged: !!w.ranged });
+      // The mounted charge multipliers (lance, Spirited Charge, Supreme Charge) are one tick box, at the best one the character has
+      const mounted = canMult ? all.filter(m => m.chargeMult).sort((a, b) => b.chargeMult - a.chargeMult)[0] || null : null;
+      const presets = all.filter(m => !m.chargeMult);
+      const parts = { dice: dw.dice, bonus: dw.dmgBonus, extras: dw.extras, critExtras: dw.critExtras };
+      return { ...first, parts: d.bd?.[`weapons.${i}.damage`], weaponDamage: { normal, crit, base: dw.dice, weapon: parts, mounted, startCrit: first === crit, presets } };
     }
     if (ds.rollKind === 'full') return { items: dw.attacks.map((n, k) => ({ expr: 'd20' + bonusText(n), label: `${name} attack ${k + 1}/${dw.attacks.length}${threat(dw)}` })), parts: d.bd?.[`weapons.${i}.attack`] };
     return { expr: 'd20' + bonusText(dw.attack), label: `${name} attack${threat(dw)}`, parts: d.bd?.[`weapons.${i}.attack`] };
@@ -247,19 +254,28 @@ function rollWindow(p0, attack0, sp = null) {
   let castOn = !!sp?.cast?.on;
   let countVal = Math.max(1, sp?.count || 1); // how many rays/missiles to roll for (fewer when they go at different targets)
   const wd = !sp && p0.weaponDamage; // a weapon's damage roll: critical hit switch and the damage modifiers
-  let dmods = [], useCrit = !!wd?.startCrit; // the "Critical hit" tick: starts off in every window, so a crit never carries over to the next roll
+  let dmods = [], useCrit = !!wd?.startCrit, useCharge = false; // the "Critical hit" tick: starts off in every window, so a crit never carries over to the next roll
   // The multiplier when this roll can be a critical hit, else 0: the weapon's own, ×2 for spell damage after an attack roll, or the companion attack's.
   const critMult = () => (wd ? wd.crit?.mult || 0 : sp ? (sp.choices[pick].crit ? 2 : 0) : p0.critMult || 0);
   const critTip = () => wd ? 'A confirmed critical hit: rolls the weapon’s multiplied damage. Precision damage (sneak attack), Vital Strike’s extra dice and extra dice from enchantments are added once; bursts add their own.'
     : sp ? 'A confirmed critical hit with the spell’s attack roll: its damage is doubled' + (sp.count > 1 ? '. With several rays, roll the ones that crit on their own: lower the count' : '')
       : 'A confirmed critical hit: the dice and the bonus are multiplied. Extra effects (poison, trip, grab) are not.';
+  // A mounted charge (Spirited Charge, a lance) multiplies the damage too; with a critical hit the multipliers add up.
+  const chargeMult = () => (useCharge && wd.mounted ? wd.mounted.chargeMult : 1); // the Mounted charge tick, also off in every new window
+  const totalMult = () => combineMults(useCrit && wd.crit ? wd.crit.mult : 1, chargeMult());
   const damageRoll = () => {
-    const base = useCrit && wd.crit ? wd.crit : wd.normal, mult = useCrit && wd.crit ? wd.crit.mult : 1;
-    return { ...p0, expr: addDamageMods(base.expr, dmods, wd.base, mult), label: base.label + (dmods.length ? ' ' + damageLabel(dmods, mult) : '') };
+    const base = useCrit && wd.crit ? wd.crit : wd.normal, mult = totalMult();
+    const expr = chargeMult() > 1 ? weaponDamageExpr(wd.weapon, mult, useCrit && !!wd.crit) || base.expr : base.expr;
+    const label = base.label + (chargeMult() > 1 ? ` (mounted charge, ×${mult} in all)` : '');
+    return { ...p0, expr: addDamageMods(expr, dmods, wd.base, mult), label: label + (dmods.length ? ' ' + damageLabel(dmods, mult) : '') };
   };
-  const sameMod = (x, m) => x.label === m.label && x.n === m.n && x.dice === m.dice && x.extraBase === m.extraBase;
-  const dchip = (m, i) => '<button class="rchip ' + (dmods.some(x => sameMod(x, m)) ? 'on' : '') + '" data-dmg-preset="' + i + '" title="' + esc(m.tip || '') + '">' + esc(m.label) + ' ' + esc(m.dice ? '+' + m.dice : m.extraBase ? '×' + (m.extraBase + 1) : bonusText(m.n)) + '</button>';
-  const dmgNow = () => dmods.length ? rwRow('Now', '<span class="rw-now">' + esc(dmods.map(m => (m.dice ? '+' + m.dice : m.extraBase ? 'weapon dice ×' + (m.extraBase * (m.crit && useCrit && wd.crit ? wd.crit.mult : 1) + 1) : bonusText(m.n * (m.crit && useCrit && wd.crit ? wd.crit.mult : 1))) + ' ' + m.label).join(', ')) + (useCrit && wd.crit && dmods.some(m => m.crit) ? ' (multiplied by the critical hit)' : '') + '</span>') : '';
+  const sameMod = (x, m) => x.label === m.label && x.n === m.n && x.dice === m.dice && x.extraBase === m.extraBase && x.chargeMult === m.chargeMult;
+  const dchip = (m, i) => '<button class="rchip ' + (dmods.some(x => sameMod(x, m)) ? 'on' : '') + '" data-dmg-preset="' + i + '" title="' + esc(m.tip || '') + '">' + esc(m.label) + ' ' + esc(m.chargeMult ? (m.chargeMult === 3 ? 'triple' : 'double') : m.dice ? '+' + m.dice : m.extraBase ? '×' + (m.extraBase + 1) : bonusText(m.n)) + '</button>';
+  const dmgNow = () => {
+    const bits = dmods.map(m => (m.dice ? '+' + m.dice : m.extraBase ? 'weapon dice ×' + (m.extraBase + 1) : bonusText(m.n * (m.crit ? totalMult() : 1))) + ' ' + m.label);
+    if (chargeMult() > 1) bits.unshift(`weapon damage ×${totalMult()} (${wd.mounted.label}${useCrit && wd.crit ? ' and the critical hit' : ''})`);
+    return bits.length ? rwRow('Now', '<span class="rw-now">' + esc(bits.join(', ')) + (totalMult() > 1 && dmods.some(m => m.crit) ? ' (bonuses multiplied with the weapon’s damage)' : '') + '</span>') : '';
+  };
   const cur = () => {
     if (wd) return { p: damageRoll(), attack: false };
     const m = useCrit ? critMult() : 0;
@@ -281,7 +297,7 @@ function rollWindow(p0, attack0, sp = null) {
       const d20 = /^d20/.test(items[0].expr);
       const exprs = items.map(it => withMode(it.expr));
       const shown = exprs[0] + (exprs.length > 1 ? ' … and ' + (exprs.length - 1) + ' more' : '');
-      const presets = d20 ? presetsFor(attack, sp && { kind: ch.kind }) : [];
+      const presets = d20 ? presetsFor(attack, sp && { kind: ch.kind }, whoRolls(p.scope)) : [];
       const sending = !!(options().webhook && options().rollSend);
       const spRows = sp ? ['Hit', 'Deliver as', 'Damage', 'Healing', 'Checks'].map(g => {
         const mine = sp.choices.map((c, i) => [c, i]).filter(([c]) => c.group === g);
@@ -291,6 +307,7 @@ function rollWindow(p0, attack0, sp = null) {
         (ch.multi && sp.noun ? rwRow(esc(sp.noun === 'shuriken' ? 'Shuriken' : sp.noun[0].toUpperCase() + sp.noun.slice(1) + 's'), '<input id="spell-count" class="w3" type="number" min="1" max="' + sp.count + '" value="' + countVal + '" aria-label="How many" title="One roll for each. Lower it when some go at another target"> <span class="small muted">of ' + sp.count + '</span>') : '') : '';
       const dmgRows = wd && wd.presets.length ? rwRow('Extra', wd.presets.map(dchip).join(''), 'plus') : '';
       const opts = (critMult() ? toggle('roll-crit', useCrit, 'Critical hit ×' + critMult(), '', critTip()) : '') +
+        (wd?.mounted ? toggle('roll-charge', useCharge, 'Mounted charge ×' + wd.mounted.chargeMult, esc(wd.mounted.label), wd.mounted.tip) : '') +
         (d20 ? keepToggle() : '') +
         (sp?.live ? toggle('sp-live', sp.live.on, 'In play', '', 'Already cast and still going, like Flaming Sphere: rolling uses no slot. Rest clears it.') : '') +
         (sp?.cast && !sp.live?.on ? toggle('sp-cast', castOn, /^Cast it: /.test(sp.cast.label) ? 'Cast it' : esc(sp.cast.label),
@@ -337,7 +354,7 @@ function rollWindow(p0, attack0, sp = null) {
       if (sk) { pick = +sk.dataset.spPick; return draw(); }
       const dp = e.target.closest('[data-dmg-preset]');
       if (dp) {
-        const m = wd.presets[+dp.dataset.dmgPreset], had = dmods.some(x => x.label === m.label && x.n === m.n && x.dice === m.dice && x.extraBase === m.extraBase);
+        const m = wd.presets[+dp.dataset.dmgPreset], had = dmods.some(x => sameMod(x, m));
         dmods = dmods.filter(x => !(x.label === m.label && x.group === m.group) && !(m.group && x.group === m.group));
         if (!had) dmods.push({ ...m });
         return draw();
@@ -349,9 +366,7 @@ function rollWindow(p0, attack0, sp = null) {
       }
       if (e.target.closest('#win-cancel')) return close();
       if (pr) {
-        const m = MOD_PRESETS[+pr.dataset.modPreset], had = mods.some(x => x.label === m.label);
-        mods = mods.filter(x => x.label !== m.label && !(m.group && x.group === m.group));
-        if (!had) mods.push({ ...adjustPreset(m, hasTwf()) });
+        mods = togglePreset(mods, MOD_PRESETS[+pr.dataset.modPreset], hasTwf());
       } else if (md) mode = mode === md.dataset.winMode ? '' : md.dataset.winMode;
       else if (e.target.closest('#mod-add')) add();
       else return;
@@ -360,6 +375,7 @@ function rollWindow(p0, attack0, sp = null) {
     body.onchange = e => {
       if (e.target.id === 'mod-keep') keepMods = e.target.checked;
       else if (e.target.id === 'roll-crit') { useCrit = e.target.checked; draw(); }
+      else if (e.target.id === 'roll-charge') { useCharge = e.target.checked; draw(); }
       else if (e.target.id === 'sp-cast') castOn = e.target.checked;
       else if (e.target.id === 'sp-live') { sp.live.set(e.target.checked); draw(); } // the side panel's tick too; Cast it hides while it is in play
     };
