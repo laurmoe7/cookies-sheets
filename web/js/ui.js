@@ -1,6 +1,7 @@
 // Small DOM helpers shared by all views.
 import { api } from './api.js';
 import { spellStatHtml } from './spellstat.js';
+import { restrictionBanner } from './spellrestrict.js';
 import { lookup as petLookup } from './pet/pet.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,9 +143,14 @@ export function closeDrawer() {
   drawerHistory = [];
 }
 
+// The character a spell's restriction is checked against (app.js sets it; ui.js does not know the app's state).
+let currentChar = () => null;
+export function setEntryCharacter(fn) { currentChar = fn; }
+
 export function entryHtml(entry) {
   const src = entry.source ? `<p class="source">Source: ${esc(entry.source)}</p>` : '';
-  return (entry.cat === 'Spell' ? spellStatHtml(entry.html || '') : entry.html || '') + src;
+  if (entry.cat !== 'Spell') return (entry.html || '') + src;
+  return restrictionBanner(spellStatHtml(entry.html || ''), entry.meta?.restricted, currentChar()) + src;
 }
 
 /** Make links inside OGL text open the referenced entry instead of navigating away. */

@@ -34,3 +34,14 @@ test('the badge is red when you do not qualify, amber when unknown, and absent o
   assert.match(restrictionNote(god, { deity: 'Iomedae' }), /Your deity is Iomedae/);
   assert.match(restrictionBadge({ kind: 'god', name: '<x>' }, {}), /&lt;x&gt;/, 'escaped');
 });
+
+test('the description banner turns red, amber or green for the open character', async () => {
+  const { restrictionBanner } = await import('../web/js/spellrestrict.js');
+  const html = '<p class="spell-restricted"><b>⚠ Restricted spell.</b> generic</p><div>stat</div>';
+  assert.match(restrictionBanner(html, god, { deity: 'Iomedae' }), /class="spell-restricted fit-no"><b>⚠ You can’t learn this spell\.<\/b>.*Your deity is Iomedae\./);
+  assert.match(restrictionBanner(html, god, { deity: '' }), /fit-unknown.*Set your deity/);
+  assert.match(restrictionBanner(html, god, { deity: 'Abadar' }), /fit-yes.*You qualify/);
+  assert.equal(restrictionBanner(html, god, null), html, 'no character open: the compendium banner as it is');
+  assert.equal(restrictionBanner('<div>x</div>', god, { deity: 'Iomedae' }), '<div>x</div>', 'no banner, nothing to change');
+  assert.match(restrictionBanner(html, god, { deity: 'Iomedae' }), /<div>stat<\/div>$/, 'the rest is kept');
+});

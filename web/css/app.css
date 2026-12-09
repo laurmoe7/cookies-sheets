@@ -516,6 +516,10 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .spell-restricted { margin: 0 0 10px; padding: 8px 10px; border-left: 4px solid var(--warn); border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .spell-restricted b { color: var(--warn); }
+.spell-restricted.fit-no { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.spell-restricted.fit-no b { color: var(--bad); }
+.spell-restricted.fit-yes { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
+.spell-restricted.fit-yes b { color: var(--good); }
 .card.lu-spells-due { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn) inset; }
 .drawback-head { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .drawback-head h4 { margin: 0; }

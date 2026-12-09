@@ -4,7 +4,7 @@ import { compute, sign } from './calc.js';
 import { newCharacter, migrate } from './model.js';
 import { classLine } from './features.js';
 import { moveRacialTraits } from './racialtraits.js';
-import { esc, $, $$, getPath, setPath, toast, showEntry, closeDrawer, initDrawerDismiss, modal, initTextFields, initTooltips } from './ui.js';
+import { esc, $, $$, getPath, setPath, toast, showEntry, closeDrawer, initDrawerDismiss, modal, initTextFields, initTooltips, setEntryCharacter } from './ui.js';
 import { initSheetSearch } from './sheetsearch.js';
 import { initOptions, showOptions, showChangelog } from './options.js';
 import { choosePicture, repositionPicture } from './cropper.js';
@@ -218,6 +218,7 @@ async function init() {
   document.addEventListener('input', onInput);
   initTooltips();
   initDrawerDismiss();
+  setEntryCharacter(() => state.char);  // a god's or race's own spell is checked against the open character
   initSheetSearch();
   initSummons();
   initUpdateCheck();

@@ -40,3 +40,18 @@ export function restrictionBadge(r, c, { long = false } = {}) {
   const label = fit === 'yes' ? `✓ ${r.name}` : long ? `⚠ Only ${WHO(r)}` : `⚠ ${r.name} only`;
   return `<span class="restrict-badge fit-${fit}" title="${esc(restrictionNote(r, c))}">${esc(label)}</span>`;
 }
+
+const BANNER = /<p class="spell-restricted">[\s\S]*?<\/p>/;
+
+/** The warning on top of a spell's description, for this character: red when it cannot learn the spell, amber when the sheet
+ * cannot tell, green when it qualifies. Without a character (or a restriction) the compendium's own banner is left as it is. */
+export function restrictionBanner(html, r, c) {
+  html = String(html ?? '');
+  if (!r || !c || !BANNER.test(html)) return html;
+  const fit = restrictionFit(r, c);
+  const who = `Only ${WHO(r)} can learn it, even from a class list it is on.`;
+  const body = fit === 'no' ? `<b>⚠ You can’t learn this spell.</b> ${esc(who)} ${esc(r.kind === 'god' ? `Your deity is ${c.deity}.` : 'Your race is different.')}`
+    : fit === 'yes' ? `<b>✓ Restricted spell.</b> ${esc(who)} You qualify.`
+    : `<b>⚠ Restricted spell.</b> ${esc(who)} ${esc(r.kind === 'god' ? 'Set your deity on the Character tab to check.' : 'Check that your character is one.')}`;
+  return html.replace(BANNER, () => `<p class="spell-restricted fit-${fit}">${body}</p>`);
+}
