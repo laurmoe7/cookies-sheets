@@ -607,6 +607,16 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .cp-entry .cp-name { font-weight: 600; } .cp-entry .cp-tag { width: 110px; }
 .cp-entry .cp-uses { margin: 0; min-height: 28px; } .cp-entry .cp-uses label { display: inline-flex; gap: 6px; align-items: center; }
 .custom-tab .note-grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.cp-top { margin: 0; flex-wrap: nowrap; } .cp-view .cp-name { font-size: 1.08em; min-width: 0; overflow-wrap: anywhere; }
+.cp-grip { cursor: grab; color: var(--muted); padding: 0 2px; line-height: 1; user-select: none; } .cp-grip:hover { color: var(--accent); } .cp-grip:active { cursor: grabbing; }
+.cp-chip { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.cp-notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; user-select: text; border-top: 1px dashed var(--line); padding-top: 6px; }
+.cp-view { gap: 5px; align-self: start; } .cp-view .cp-uses { min-height: 0; } .cp-left { font-size: .9em; }
+.cp-view .icon-btn[data-cp-edit] { opacity: .45; } .cp-view:hover .icon-btn[data-cp-edit] { opacity: 1; }
+.cp-edit { box-shadow: 0 0 0 2px var(--accent-soft); } .cp-roll-l { display: block; } .cp-roll-l .cp-roll { margin-top: 3px; }
+.cp-help { display: inline-block; width: 15px; height: 15px; line-height: 14px; text-align: center; border: 1px solid var(--line); border-radius: 50%; font-size: 10px; cursor: help; }
+.cp-entry.cp-dragging { opacity: .4; } .cp-entry.cp-drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.cp-item label.grow { flex: 1; min-width: 0; white-space: nowrap; } .cp-item .cp-tag { flex: 1; min-width: 0; width: auto; }
 .cp-add { margin: 14px 0 0; } .cp-kind { font-size: .85em; max-width: 96px; } .cp-weight { font-weight: 400; margin-left: 6px; }
 .cp-item { margin: 0; gap: 6px 12px; } .cp-item label { display: inline-flex; gap: 6px; align-items: center; } .cp-item .cp-value { width: 90px; }
 .cp-entry.cp-item { border-left-color: var(--accent); } .cp-entry.cp-spell { border-left-color: #6d7fc4; } .cp-entry.cp-feat { border-left-color: var(--good); } .cp-entry.cp-note { border-left-style: dashed; }

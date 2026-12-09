@@ -1,7 +1,7 @@
 // The player's own pages (Custom tab): uses a day, rest, old or damaged saves, and the sheet search.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, kindOf, itemsWeight, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
+import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
 import { newCharacter, migrate } from '../web/js/model.js';
 import { fullRest } from '../web/js/rest.js';
 import { buildIndex, searchIndex } from '../web/js/searchindex.js';
@@ -165,4 +165,11 @@ test('a page\'s items weigh their weight times how many there are', () => {
     { ...blankEntry('item'), qty: 3, weight: 0.5 }, { ...blankEntry('item'), qty: 1, weight: 4 }, { ...blankEntry('item'), qty: 2, weight: '' },
     { ...blankEntry('ability'), qty: 1, weight: 100 }] };
   assert.equal(itemsWeight(p), 5.5, '3 x 0.5 + 1 x 4; no weight counts as 0, and an ability is not an item');
+});
+
+test('moving a box puts it where the other one is, and the ones between shift over', () => {
+  assert.deepEqual(moveEntry(['a', 'b', 'c', 'd'], 0, 2), ['b', 'c', 'a', 'd'], 'forward: a lands after c');
+  assert.deepEqual(moveEntry(['a', 'b', 'c', 'd'], 3, 1), ['a', 'd', 'b', 'c'], 'back: d lands before b');
+  assert.deepEqual(moveEntry(['a', 'b'], 1, 1), ['a', 'b']);
+  assert.deepEqual(moveEntry(['a', 'b'], 0, 5), ['a', 'b'], 'a place that is not there changes nothing');
 });

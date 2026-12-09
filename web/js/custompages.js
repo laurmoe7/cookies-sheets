@@ -44,6 +44,13 @@ export function spendUse(e, n = 1) {
   return usesLeft(e);
 }
 
+/** Moves the box at `from` to where the box at `to` is; the boxes between shift one place to make room. In place; returns the list. */
+export function moveEntry(list, from, to) {
+  if (from === to || !(from >= 0 && from < list.length) || !(to >= 0 && to < list.length)) return list;
+  list.splice(to, 0, list.splice(from, 1)[0]);
+  return list;
+}
+
 /** A page's name as shown on its pill; unnamed pages are numbered. */
 export const pageName = (p, i) => String(p?.name || '').trim() || `Page ${i + 1}`;
 
