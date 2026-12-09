@@ -606,6 +606,11 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .custom-tab h3 { margin-top: 14px; }
 .cp-entry .cp-name { font-weight: 600; } .cp-entry .cp-tag { width: 110px; }
 .cp-entry .cp-uses { margin: 0; min-height: 28px; } .cp-entry .cp-uses label { display: inline-flex; gap: 6px; align-items: center; }
+.custom-tab .note-grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.cp-entry .cp-rolls { margin: 0; gap: 6px; } .cp-entry .cp-roll { font-size: .92em; }
+.cp-stats { display: grid; grid-template-columns: minmax(140px, 260px) auto auto auto auto auto auto; gap: 6px 8px; align-items: center; justify-content: start; }
+.cp-stat { display: contents; } .cp-stat .cp-stat-name { font-weight: 600; width: 100%; }
+.cp-stat-rest { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .cp-entry.spent { border-left-color: var(--muted); } .cp-entry.spent .cp-name { opacity: .65; }
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .note-grid.one { grid-template-columns: 1fr; }

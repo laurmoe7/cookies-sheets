@@ -34,7 +34,7 @@ export function fullRest(c, { maxHp, level }) {
   if (items) said.push(`daily uses back on ${items} item${items === 1 ? '' : 's'}`);
 
   const own = restCustomPages(c);
-  if (own) said.push(`uses back on ${own} custom abilit${own === 1 ? 'y' : 'ies'}`);
+  if (own) said.push(`${own} custom page counter${own === 1 ? '' : 's'} refilled`);
 
   let spells = false;
   for (const book of Object.values(c.spellbooks || {})) {

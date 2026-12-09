@@ -19,7 +19,7 @@ Vanilla ES modules, no build step, no framework. Most rules modules are pure (no
 
 - `features.js`: class features with **archetypes applied**. An archetype chosen for a class is stored on the character (`c.archetypes[cls] = [bakeArchetype(...)]`), so saves don't depend on the database. Its class-skill changes and diminished spellcasting apply in `calc.js`.
 - `spellrules.js`: how many spells a class learns per level (spells-known table, spellbook classes, or none).
-- `custompages.js`: the player's own pages on the Custom tab (`c.customPages`: `[{name, text, entries: [{name, tag, notes, perDay, used}]}]`): blank page and entry, uses left, spending a use, `normalizePages()` for `migrate()`, `restCustomPages()` for Rest. The tab is `views/custompages.js`.
+- `custompages.js`: the player's own pages on the Custom tab (`c.customPages`: `[{name, text, stats: [{name, cur, max, rest}], entries: [{name, tag, notes, roll, perDay, used}]}]`): blank page, entry and attribute, uses left, spending a use, `rollVars()` and `parseRolls()` for an ability's dice, `normalizePages()` for `migrate()`, `restCustomPages()` for Rest. The tab is `views/custompages.js`.
 - `rest.js`: the Rest button's rules (HP per level, ability damage, pools, slots, daily item charges).
 - `classabilities.js`: class features you use (smite evil, lay on hands, wild shape...) as chips beside the spell-likes on the Spells tab. `mercy.js`: the paladin's mercies on lay on hands (`views/mercy.js` is the chooser).
 - `featchoice.js`: feats taken for one weapon, natural attack, skill or school (Weapon Focus, Skill Focus...); the choice is the feat's `choice`.
