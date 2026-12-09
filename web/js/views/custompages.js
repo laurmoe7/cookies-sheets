@@ -208,9 +208,8 @@ export function renderCustomPages(body, c) {
       return changed({ rerender: true });
     }
     if (ds.cpDrop !== undefined) {
-      const full = p.entries.length || p.stats.length || p.text || p.name;
       const n = p.entries.length + p.stats.length;
-      if (full && !await confirmBox(`Delete the page “${pageName(p, at)}”${n ? ` and the ${n} thing${n === 1 ? '' : 's'} on it` : ''}?`, 'Delete page')) return;
+      if (!await confirmBox(`Delete the page “${pageName(p, at)}”${n ? ` and the ${n} thing${n === 1 ? '' : 's'} on it` : ''}?`, 'Delete page')) return;
       pages.splice(at, 1);
       state.customPage = Math.max(0, at - 1);
       return changed({ rerender: true });
