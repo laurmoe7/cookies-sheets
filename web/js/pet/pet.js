@@ -129,6 +129,7 @@ export function mountPet(slot) {
   bubble = wrap.querySelector('#cookie-bubble');
   drag = initDrag(wrap, pet, bubble, { onDrop: () => sayKey('drag', 4), onDock: () => sayKey('dock', 4) });
   pet.addEventListener('click', () => { if (!drag.justDragged()) poke(); });
+  bubble.addEventListener('click', () => { hush(); flipOff(); });
   document.addEventListener('optionschange', refreshOptions);
   document.addEventListener('cookie-refuse', () => { const l = pickLine('refuse', baseVars()); if (l) speak(l, 5, 'refuse'); });
   refreshOptions();
@@ -167,6 +168,60 @@ function refreshOptions() {
 }
 
 function hush() { bubble.hidden = true; clearTimeout(bubbleTimer); }
+
+// His raised wing with the middle feather up, drawn in place of his right arm. The hand is the 0..40 x 0..62 box (shoulder at the
+// bottom middle); the margin around it holds the whoosh lines that flash when he shoves it at you.
+const FLIP_SVG = '<svg viewBox="-12 -8 64 72" width="100%" height="100%" aria-hidden="true">'
+  + '<g class="flip-whoosh"><path d="M-3 4 q-6 15 0 30"/><path d="M-9 12 q-3 8 0 15"/><path d="M43 4 q6 15 0 30"/><path d="M49 12 q3 8 0 15"/></g>'
+  + '<path class="flip-wing" d="M11 40 Q9.5 55 13 62 l3.5 -3 l3.5 4 l3.5 -4 l3.5 3 Q30.5 55 29 40 Z"/><path class="flip-line" d="M24.5 45 q2.5 7 1.5 13"/>'
+  + '<rect class="flip-wing" x="15.5" y="1" width="9" height="31" rx="4.5"/><rect class="flip-hi" x="17.2" y="5.5" width="2.2" height="15" rx="1.1"/><path class="flip-line" d="M17.3 6.5 q2.7 -2.9 5.4 0"/>'
+  + '<ellipse class="flip-wing" cx="10.5" cy="28.5" rx="4.6" ry="4.2"/><ellipse class="flip-wing" cx="29.5" cy="28.5" rx="4.6" ry="4.2"/>'
+  + '<rect class="flip-wing" x="5.5" y="27" width="29" height="16" rx="7"/><ellipse class="flip-hi" cx="11" cy="31.5" rx="2.8" ry="1.8"/>'
+  + '<path class="flip-line" d="M15.5 28 v5 M24.5 28 v5"/></svg>';
+const FLIP_MS = 2600; // keep in step with the cookie-flip animations in pet.css
+let flipTimers = [];
+
+/** A wet blown raspberry (only when "Cookie's squawks" is on): a buzzing low note that flutters, then dies off. */
+function raspberry() {
+  if (!options().cookieSound || volume() === 0) return;
+  try {
+    audio ||= new AudioContext();
+    const t = audio.currentTime, len = 0.55;
+    const o = audio.createOscillator(), lfo = audio.createOscillator(), depth = audio.createGain(), g = audio.createGain(), lp = audio.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(118, t);
+    o.frequency.exponentialRampToValueAtTime(82, t + len);
+    lfo.type = 'square'; lfo.frequency.setValueAtTime(28, t); // the lips flapping
+    depth.gain.value = 0.5;
+    lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11 * volume(), t + 0.03);
+    g.gain.setValueAtTime(0.11 * volume(), t + len * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    lfo.connect(depth).connect(g.gain);
+    o.connect(lp).connect(g).connect(audio.destination);
+    o.start(t); lfo.start(t); o.stop(t + len + 0.02); lfo.stop(t + len + 0.02);
+  } catch { /* no audio available */ }
+}
+
+/**
+ * You dismissed his speech bubble, so he flips you off: squints and winds up, shoves the wing at you (it swells as if coming
+ * through the screen) with a raspberry, pumps it twice while grinning, winks, and pulls it back.
+ */
+function flipOff() {
+  if (!options().cookie) return;
+  flipTimers.forEach(clearTimeout); flipTimers = [];
+  const at = (ms, fn) => flipTimers.push(setTimeout(fn, ms));
+  const pose = (key, ms) => { face(key, ms); pet.dataset.arms = 'idle'; }; // the face's own arms would fight the wing
+  if (reduce()) { pose('evil', 2000); return; } // props are hidden with motion off; the glare is enough
+  wrap.querySelectorAll('.cookie-prop.flip').forEach(e => e.remove());
+  pose('sneer', FLIP_MS);
+  pet.classList.add('flipping');
+  prop('flip', FLIP_MS, {}, FLIP_SVG);
+  at(300, () => { pose('gloat', FLIP_MS); raspberry(); });
+  at(1750, () => pose('wink', FLIP_MS));
+  at(FLIP_MS, () => { pet.classList.remove('flipping'); face('smug'); });
+}
 
 /** @param {string} key A name in FACES. */
 function face(key, ms = 0) {

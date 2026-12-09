@@ -42,6 +42,7 @@ Cost matters here (measured in headless Chrome by timing a tab switch):
 - `changed()` in `app.js` calls `observe()`, which waits 650 ms for typing to stop; `openCharacter`/`createCharacter` call `opened()`.
 - The "Cookie" option cannot be turned off, on purpose: `sanitize` forces it on, and unchecking fires `cookie-refuse` and he laughs.
 - His size is `--cs` on `#cookie-slot`; the bubble is positioned from it so the tail meets his beak.
+- Clicking the bubble hides it and plays `flipOff()` (2.6 s, `FLIP_MS`, in step with the `cookie-flip*` keyframes): his right arm is hidden (`.flipping`) and a `.cookie-prop.flip` wing with the middle feather up winds up, swells toward the viewer (z-index 46, over the bubble and side panel), pumps twice and pulls back, while his face goes sneer, gloat, wink and a `raspberry()` plays with the squawks option. With motion off he only glares.
 - **To react to something new:** add a fact and a case in `diffFacts`, a `REACT` entry and a `LINES` key.
 
 ## Sound effects

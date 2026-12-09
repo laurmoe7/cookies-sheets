@@ -20,6 +20,8 @@ export const CHANGELOG = [
       'Companions: a roll modifier you set for yourself (a range increment, a kept −2…) no longer comes off your companion’s rolls too. Each companion keeps its own, and its roll window no longer talks about your buffs.',
       'Roll window: a “Critical hit ×3” tick on damage rolls multiplies the damage: a weapon’s by its multiplier, a ray’s or touch spell’s (and a companion’s natural attack) by 2. It starts unticked on every roll.',
       'Roll window: Vital Strike’s extra weapon dice are no longer multiplied on a critical hit (the feat adds them once).',
+      'Cookie: click his speech bubble to make it go away. He takes it personally and flips you off.',
+      'Sounds: a fifth built-in damage sound (a turtle in love). Switch it off in Options, Sound, like the others.',
     ],
   },
   {

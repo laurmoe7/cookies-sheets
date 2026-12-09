@@ -245,7 +245,7 @@ html[data-motion="off"] #cookie *, html[data-motion="off"] #cookie { animation: 
 
 .cookie-bubble { position: absolute; left: calc(2px + 142px * var(--cs)); top: calc(92px * var(--cs)); transform: translateY(var(--ty, -100%)); z-index: 45; /* over the side panel (40), under windows (50) */ width: max-content; max-width: min(320px, 40vw); padding: 10px 14px; border-radius: 14px 14px 14px 4px;
   background: var(--panel); color: var(--ink); border: 2px solid var(--line, #3a3d46); box-shadow: 0 6px 22px rgba(0, 0, 0, .45); font-size: 14px; line-height: 1.35;
-  animation: cookie-pop .22s cubic-bezier(.2, 1.4, .4, 1); pointer-events: none; transform-origin: left bottom; }
+  animation: cookie-pop .22s cubic-bezier(.2, 1.4, .4, 1); cursor: pointer; transform-origin: left bottom; } /* clicking it dismisses it, and he flips you off (pet.js flipOff) */
 .cookie-bubble[hidden] { display: none; }
 .cookie-bubble.action { font-style: italic; opacity: .92; }
 @keyframes cookie-pop { from { transform: translateY(var(--ty, -100%)) scale(.6); opacity: 0; } to { transform: translateY(var(--ty, -100%)); opacity: 1; } }
@@ -331,6 +331,41 @@ html[data-motion="off"] .cookie-prop { display: none; }
 #cookie .lt-flame { fill: #ff8a1f; }
 #cookie .lt-flame-in { fill: #fff2a8; }
 #cookie.lighter-on .lt-flame, #cookie.lighter-on .lt-flame-in { animation: cookie-flame 1.5s ease-in-out forwards; }
+
+/* flipping you off (you clicked his bubble away; pet.js flipOff, 2.6 s): his right arm is swapped for a wing with the middle feather
+   up. He cocks it back, shoves it at you so it swells as if coming through the screen (a blur and whoosh lines on the shove), pumps
+   it twice, trembles with spite, and whips it back. The hand's shoulder (bottom middle of its 40 x 62 box, see FLIP_SVG) sits on his
+   right shoulder, drawing x 133, y 117; one hand unit is .575 px at --cs 1, so the box with its whoosh margin is 64 x 72 units. */
+#cookie.flipping .arm-r { opacity: 0; }
+#cookie.flipping .pet-svg { transform-origin: 50% 95%; animation: cookie-flip-lean 2.6s ease-out forwards; }
+.cookie-prop.flip { z-index: 46; left: calc(2px + 105.1px * var(--cs)); top: calc(71.4px * var(--cs)); width: calc(36.8px * var(--cs)); height: calc(41.4px * var(--cs)); transform-origin: 50% 97.2%; animation: cookie-flip 2.6s linear forwards; }
+.cookie-prop.flip .flip-wing { fill: #9a6b41; stroke: #3a2a22; stroke-width: 2; stroke-linejoin: round; }
+.cookie-prop.flip .flip-line { fill: none; stroke: #3a2a22; stroke-width: 1.5; stroke-linecap: round; }
+.cookie-prop.flip .flip-hi { fill: #fff; opacity: .35; }
+.cookie-prop.flip .flip-whoosh path { fill: none; stroke: rgba(255, 244, 220, .9); stroke-width: 1.7; stroke-linecap: round; }
+.cookie-prop.flip .flip-whoosh { opacity: 0; animation: cookie-flip-whoosh 2.6s linear forwards; }
+@keyframes cookie-flip {
+  0% { opacity: 0; transform: translate(4px, 10px) rotate(28deg) scale(.7); filter: none; animation-timing-function: ease-out; }
+  6% { opacity: 1; transform: translate(6px, 4px) rotate(30deg) scale(.95); animation-timing-function: ease-in-out; }
+  12% { transform: translate(9px, 7px) rotate(36deg) scale(.85); filter: none; animation-timing-function: cubic-bezier(.55, 0, .8, .5); }
+  17% { transform: translate(-14px, -22px) rotate(-7deg) scale(4.1); filter: blur(.5px) drop-shadow(0 4px 2px rgba(0, 0, 0, .4)); animation-timing-function: ease-out; }
+  22% { transform: translate(-8px, -15px) rotate(3deg) scale(3.25, 3.6); filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .4)); animation-timing-function: ease-in-out; }
+  28% { transform: translate(-10px, -17px) rotate(-1deg) scale(3.5); animation-timing-function: ease-in; }
+  34% { transform: translate(-7px, -13px) rotate(3deg) scale(3.05); animation-timing-function: cubic-bezier(.3, 0, .2, 1.4); }
+  39% { transform: translate(-13px, -21px) rotate(-4deg) scale(3.9); animation-timing-function: ease-in; }
+  46% { transform: translate(-7px, -13px) rotate(3deg) scale(3.05); animation-timing-function: cubic-bezier(.3, 0, .2, 1.4); }
+  51% { transform: translate(-13px, -21px) rotate(-4deg) scale(3.9); animation-timing-function: ease-in-out; }
+  58% { transform: translate(-10px, -17px) rotate(0deg) scale(3.5); }
+  62% { transform: translate(-10px, -17px) rotate(1.5deg) scale(3.5); }
+  66% { transform: translate(-10px, -17px) rotate(-1.5deg) scale(3.5); }
+  70% { transform: translate(-10px, -17px) rotate(1.2deg) scale(3.5); }
+  74% { transform: translate(-10px, -17px) rotate(-1deg) scale(3.5); }
+  80% { opacity: 1; transform: translate(-10px, -17px) rotate(0deg) scale(3.5); filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .4)); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  88% { opacity: 1; transform: translate(0, 0) rotate(-8deg) scale(1.1); filter: none; animation-timing-function: ease-out; }
+  94% { opacity: 1; transform: translate(3px, 6px) rotate(22deg) scale(.85); }
+  100% { opacity: 0; transform: translate(4px, 12px) rotate(28deg) scale(.6); } }
+@keyframes cookie-flip-whoosh { 0%, 13%, 23%, 36%, 43%, 48%, 55%, 100% { opacity: 0; } 15.5% { opacity: 1; } 39.5%, 51.5% { opacity: .75; } }
+@keyframes cookie-flip-lean { 0% { transform: none; } 12% { transform: rotate(4deg) translateY(1px); animation-timing-function: cubic-bezier(.55, 0, .8, .5); } 18% { transform: rotate(-4deg) scale(1.05); } 28%, 80% { transform: rotate(-2deg) scale(1.03); } 92%, 100% { transform: none; } }
 
 /* more eyes: wink, X (dead), dizzy spirals and slanted evil eyes */
 #cookie[data-eyes="wink"] [data-eyes="wink"], #cookie[data-eyes="xx"] [data-eyes="xx"], #cookie[data-eyes="dizzy"] [data-eyes="dizzy"], #cookie[data-eyes="evil"] [data-eyes="evil"] { display: inline; }

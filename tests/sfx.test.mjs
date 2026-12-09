@@ -5,7 +5,7 @@ import { sanitize } from '../web/js/options.js';
 
 test('every effect lists its built-in sounds first, then the ones the player added', () => {
   const hit = soundItems('hit', { hit: [{ id: 'a1b2c3d4', label: 'my bang' }] }, {});
-  assert.deepEqual(hit.map(s => [s.kind, s.label, s.enabled]), [['default', 'Built-in 1', true], ['default', 'Built-in 2', true], ['default', 'Built-in 3', true], ['default', 'Built-in 4', true], ['custom', 'my bang', true]]);
+  assert.deepEqual(hit.map(s => [s.kind, s.label, s.enabled]), [['default', 'Built-in 1', true], ['default', 'Built-in 2', true], ['default', 'Built-in 3', true], ['default', 'Built-in 4', true], ['default', 'Built-in 5', true], ['custom', 'my bang', true]]);
   assert.deepEqual(soundItems('heal', {}, {}).map(s => s.label), ['Built-in'], 'a single built-in is not numbered');
   assert.deepEqual(SOUND_CATS.map(c => c[0]), ['levelUp', 'heal', 'fullHeal', 'hit']);
 });
@@ -13,8 +13,8 @@ test('every effect lists its built-in sounds first, then the ones the player add
 test('a built-in that was switched off stays listed (so it can be brought back) but is not enabled', () => {
   const off = { hit: ['sounds/hit-2.ogg', 'sounds/hit-4.ogg'] };
   const items = soundItems('hit', {}, off);
-  assert.deepEqual(items.map(s => s.enabled), [true, false, true, false]);
-  assert.deepEqual(items.filter(s => s.enabled).map(s => s.ref), ['sounds/hit-1.mp3', 'sounds/hit-3.ogg']);
+  assert.deepEqual(items.map(s => s.enabled), [true, false, true, false, true]);
+  assert.deepEqual(items.filter(s => s.enabled).map(s => s.ref), ['sounds/hit-1.mp3', 'sounds/hit-3.ogg', 'sounds/hit-5.mp3']);
   assert.equal(soundItems('heal', {}, off).every(s => s.enabled), true, 'other effects are untouched');
 });
 
