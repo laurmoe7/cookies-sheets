@@ -117,6 +117,21 @@ test('inventory weapons: a hand-made attack row goes into the inventory, and +N 
   assert.equal(c.weapons[0].enh, 0);
 });
 
+test('inventory weapons: a plain standard weapon gets its list price, a magic or special one does not', () => {
+  const c = make({ levels: ['Fighter'] });
+  c.gear = [];
+  const tpl = { name: 'Longsword', cost: '15 gp' };
+  c.weapons = [{ name: 'Longsword', enh: 0 }, { name: 'Longsword +1', enh: 1 }, { name: 'Mithral longsword', enh: 0, material: 'mithral' },
+    { name: 'Keen longsword', enh: 0, fx: [{ id: 'keen' }] }, { name: 'Odd', enh: 0 }, { name: 'Spiked gauntlet', enh: 0 }];
+  const value = (i, t) => c.gear[addGearFromAttack(c, c.weapons[i], t)].value;
+  assert.equal(value(0, tpl), '15 gp', 'a plain longsword: the book price');
+  assert.equal(value(1, tpl), '', 'a +1 longsword costs 2,315 gp, not 15: left for the player');
+  assert.equal(value(2, tpl), '', 'a special material changes the price');
+  assert.equal(value(3, tpl), '', 'so does an ability');
+  assert.equal(value(4, null), '', 'no standard weapon, no price');
+  assert.equal(value(5, { name: 'Spiked gauntlet', cost: '+50 gp' }), '', 'an add-on price is not the item’s');
+});
+
 test('inventory weapons: an attack row of the same kind made before counts as its attack', () => {
   const c = make({ levels: ['Fighter'] });
   c.gear = [{ name: 'Longsword', qty: 1, weight: 4 }];

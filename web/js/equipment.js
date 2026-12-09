@@ -114,13 +114,15 @@ export function addAttackFromGear(c, g, tpl, size = 'Medium', finesse = false) {
   return c.weapons.length - 1;
 }
 
-/** Puts attack row `w` into the inventory too (linked) and returns the item's index. */
-export function addGearFromAttack(c, w) {
+/** Puts attack row `w` into the inventory too (linked) and returns the item's index. `tpl`, its standard weapon, gives a plain weapon its price. */
+export function addGearFromAttack(c, w, tpl = null) {
   const have = gearFor(c, w);
   if (have >= 0) return have;
   const uid = newUid();
   w.gearUid = uid;
-  c.gear.push({ ...(w.id ? { id: w.id } : {}), uid, name: w.name || 'Weapon', qty: 1, weight: num(w.weight), value: '', notes: '', slot: '', hint: '', effects: [] });
+  // The list price only fits a plain weapon: a +1, a special material or an enchantment makes it worth more
+  const plain = !num(w.enh) && !w.material && !(w.fx || []).length;
+  c.gear.push({ ...(w.id ? { id: w.id } : {}), uid, name: w.name || 'Weapon', qty: 1, weight: num(w.weight), value: plain && /^\d/.test(tpl?.cost || '') ? tpl.cost : '', notes: '', slot: '', hint: '', effects: [] });
   return c.gear.length - 1;
 }
 

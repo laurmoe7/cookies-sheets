@@ -15,6 +15,7 @@ export const CHANGELOG = [
       'Inventory: ＋ Weapon picks from the same list of standard weapons as the Overview, and puts it in Weapons & Attacks too.',
       'Inventory: a weapon’s panel has ✦ Enchant, for masterwork, silver, cold iron, adamantine and the other materials, and keen, flaming and the other abilities. A mithral weapon weighs half there too.',
       'Inventory: a weapon named “Cold Iron Longsword” or “Masterwork Silver Dagger” gets its material and masterwork when it is added to the attacks.',
+      'Inventory: a plain standard weapon added to the inventory gets its book price, its panel is headed Weapon, and a mithral (or other light or heavy material) weapon shows what it really weighs beside its Weight.',
       'Class abilities: clicking a pool’s name in Class resources & trackers (lay on hands, smite evil, rage…) opens the ability on the right with its Roll, uses and Use button, like on the Spells tab.',
       'Class abilities: a paladin’s lay on hands lists the mercies it carries (from 3rd level), with Choose mercies to pick them by level; until then they are read from the level-up notes. Greater Mercy adds its +1d6 heal to the roll.',
       'Spells: a “vs SR” roll beside each class’s caster level rolls to beat spell resistance, with Spell Penetration, Greater Spell Penetration and an elf’s Elven Magic added; a spell’s roll window uses it too.',

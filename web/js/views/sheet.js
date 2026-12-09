@@ -216,6 +216,11 @@ function equipTemplates() {
   return equipData;
 }
 const weaponTemplates = () => equipTemplates()?.weapons || null;
+/** The standard weapon an attack row was made from (its `tpl`, else its name), or null. */
+const tplOf = w => weaponTemplateFor(w?.tpl || w?.name, weaponTemplates());
+/** Is this inventory item a weapon: one we know by name, or one linked to an attack row? */
+const isWeaponItem = (c, g) => !!weaponTemplateFor(g?.name, weaponTemplates()) || (!!g?.uid && c.weapons.some(w => w.gearUid === g.uid));
+const fmtLb = n => String(Math.round(n * 100) / 100);
 const hasFinesse = c => c.feats.some(f => /^weapon finesse/i.test(f.name || ''));
 /** Adds inventory item `i` to the attacks; true when it is a weapon we know. */
 function gearToAttack(c, i) {
@@ -396,7 +401,7 @@ function overview(body, c, d) {
     e.preventDefault();
     if (t.dataset.invAttack !== undefined) gearToAttack(c, +t.dataset.invAttack);
     else if (t.dataset.invAttackAll !== undefined) for (const x of inventoryWeapons(c, weaponTemplates() || []).filter(x => x.attack < 0)) gearToAttack(c, x.i);
-    else if (t.dataset.wToInv !== undefined) { addGearFromAttack(c, c.weapons[+t.dataset.wToInv]); toast(`${c.weapons[+t.dataset.wToInv].name || 'The weapon'} is in your inventory now.`); }
+    else if (t.dataset.wToInv !== undefined) { addGearFromAttack(c, c.weapons[+t.dataset.wToInv], tplOf(c.weapons[+t.dataset.wToInv])); toast(`${c.weapons[+t.dataset.wToInv].name || 'The weapon'} is in your inventory now.`); }
     else {
       const i = +t.dataset.delWeapon, w = c.weapons[i], gi = gearFor(c, w);
       if (gi >= 0) {
@@ -1337,7 +1342,7 @@ function openItem(i) {
   document.querySelectorAll('.inv-chips .sp-chip.on').forEach(x => x.classList.remove('on'));
   document.querySelector(`[data-item="${i}"]`)?.classList.add('on');
   if (g.id) showEntry(g.id);
-  else showCustom({ name: g.name || 'New item', cat: 'Custom item', sub: g.value || '', html: '' });
+  else showCustom({ name: g.name || 'New item', cat: isWeaponItem(state.char, g) ? 'Weapon' : 'Custom item', sub: g.value || '', html: '' });
 }
 
 document.addEventListener('entry-shown', e => {
@@ -1474,7 +1479,7 @@ function renderItemActions() {
     ${g.id ? '' : `<label class="wide"><span>Name</span><input data-item-name value="${esc(g.name || '')}" placeholder="Item name"></label>`}
     <label><span>Worn in</span>${sel(p('slot'), WEARABLE(), { rerender: true })}</label>
     <label><span>Qty</span>${inp(p('qty'), { type: 'num', cls: 'w3', rerender: true })}</label>
-    <label><span>Weight (each)</span>${inp(p('weight'), { type: 'num', cls: 'w3' })}</label>
+    <label><span>Weight (each)</span>${inp(p('weight'), { type: 'num', cls: 'w3' })}${wfx && wfx.weightMult !== 1 && num(g.weight) ? ` <span class="small muted" title="Its material changes what it weighs: the Weight box is the ordinary weapon's">${esc(fmtLb(num(g.weight) * wfx.weightMult))} lb. ${esc(wfx.material.toLowerCase())}</span>` : ''}</label>
     <label><span>Value</span>${inp(p('value'), { cls: 'w6' })}</label>
     ${weaponRow}${asArmor}
     ${itemSpellRow(g)}${chargesBlock(g, it.i, it.el)}
@@ -1798,7 +1803,7 @@ function gear(body, c, d) {
     if (c.weapons.length === n) return;
     const w = c.weapons[n];
     if (!w.name) w.name = 'New weapon';
-    const gi = addGearFromAttack(c, w);
+    const gi = addGearFromAttack(c, w, tplOf(w));
     changed({ rerender: true });
     openItem(gi);
   };
