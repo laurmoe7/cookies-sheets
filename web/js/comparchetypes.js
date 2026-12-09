@@ -6,6 +6,7 @@
 const UW = 'Ultimate Wilderness', WO = 'Wilderness Origins';
 const SS = 'share spells', EV = 'evasion', DV = 'devotion', MA = 'multiattack', IE = 'improved evasion';
 const NOT_QUITE = 'Handle Animal DCs are 5 higher, as for a non-animal with Int 1 or 2';
+const ADVANCE = 0; // a feature that comes at the level the species advances (4th or 7th)
 const half = n => Math.floor(n / 2);
 const has = (comp, feat) => (comp.feats || []).some(x => (x.name || '').toLowerCase() === feat.toLowerCase());
 
@@ -28,7 +29,7 @@ export const COMPANION_ARCHETYPES = [
   { name: 'Aberrant', source: UW, notes: [NOT_QUITE], classSkills: ['Escape Artist', 'Intimidate'],
     features: [
       f('Aberrant sight', 1, [SS], 'Darkvision 60 ft.'),
-      f('Alien mind', 6, [DV], 'Immune to mind-affecting effects that target animals, and such an effect can cost its source 1d4 Wisdom damage (Will DC 20 half).'),
+      f('Alien mind', 6, [DV], 'Immune to mind-affecting effects that specifically target animals (such as charm animal). Anyone who tries one on it takes 1d4 Wisdom damage (Will DC 20 half).'),
       f('Fluid bones', 9, [MA], 'Compression (squeezes through small spaces without penalty). Also replaces the +2 natural armor a companion gains at 9th level.'),
     ],
     apply(m, { level }) { m.senses.push('darkvision 60 ft.'); if (level >= 9) m.natural -= 2; } },
@@ -75,7 +76,7 @@ export const COMPANION_ARCHETYPES = [
   { name: 'Bodyguard', source: UW, feats: ['Bodyguard', 'Combat Patrol', 'Heroic Defiance', 'Heroic Recovery', 'In Harm’s Way'],
     features: [
       f('Shared vigilance', 1, [SS], 'While they are adjacent, the companion and its master each have Alertness as a bonus feat.'),
-      f('Tenacious guardian', 3, [EV], 'Always acts in a surprise round (flat-footed until it does). Beside its master it stays conscious and staggered at 0 hit points or fewer, losing 1 a round, with a +2 morale bonus on attacks, saves and skill checks. It dies at negative hit points equal to its Constitution plus its master’s level.'),
+      f('Tenacious guardian', 3, [EV], 'Always acts in a surprise round (flat-footed until it does). Beside its master it stays conscious and staggered below 0 hit points, losing 1 a round, with a +2 morale bonus on attacks, saves and skill checks. It dies at negative hit points equal to its Constitution plus its master’s level.'),
       f('Uncanny dodge', 9, [MA], 'As the rogue ability.'),
       f('Greater tenacity', 15, [IE], 'Below 0 hit points the morale bonus is +4, it is immune to fear and gains temporary hit points equal to its master’s level (20 at most). It dies at negative hit points equal to twice its Constitution plus its master’s level.'),
     ] },
@@ -150,7 +151,7 @@ export const COMPANION_ARCHETYPES = [
   { name: 'Feytouched', source: UW, classSkills: ['Perform'], notes: [NOT_QUITE],
     requires: sp => (['Fine', 'Diminutive', 'Tiny', 'Small'].includes(sp.size) ? '' : 'A feytouched companion must start Small or smaller.'),
     features: [
-      f('Small but fierce', 1, [], 'At the level its kind would advance (4th or 7th) it stays the same size and instead gains +2 Strength, Dexterity and Constitution.'),
+      f('Small but fierce', ADVANCE, [], 'At the level its kind would advance (4th or 7th) it stays the same size and instead gains +2 Strength, Dexterity and Constitution.'),
       f('Fey magic', 1, [SS, MA], 'Dancing lights at will (a full-round action). From 3rd level, beside its master, it can ready an action so the master spends a spell slot to cast faerie fire (1st), glitterdust (2nd), deep slumber (3rd), major image (4th), confusion (5th), feeblemind (7th) or mislead (8th), each once per day.'),
       f('Iron bane', 3, [EV, DV, IE], 'DR 1/cold iron, 1 more per 3 levels after 3rd. Anyone holding or wearing cold iron takes −10 on Handle Animal checks with it.', ({ level }) => `DR ${1 + Math.floor((level - 3) / 3)}`),
     ],
@@ -161,7 +162,7 @@ export const COMPANION_ARCHETYPES = [
   { name: 'Precocious', source: UW,
     features: [
       f('Expanded tricks', 3, [EV, IE], 'Twice the usual bonus tricks (a hunter’s companion cannot spend the extra ones on hunter tricks). From 15th level, pushing it to do a trick it does not know is DC 15 instead of 25.'),
-      f('Perspicacious mind', 4, [], 'At the level its kind would advance (4th or 7th) it does not; instead it gains +2 Intelligence and +4 Wisdom and Charisma.'),
+      f('Perspicacious mind', ADVANCE, [], 'At the level its kind would advance (4th or 7th) it does not; instead it gains +2 Intelligence and +4 Wisdom and Charisma.'),
     ],
     apply(m, { level }) {
       if (level >= 3) m.tricks = n => n * 2;
@@ -236,8 +237,10 @@ export function companionArchetype(comp, sp, level, hd) {
   if (!def) return null;
   const choice = def.choice?.options.includes(comp.archChoice) ? comp.archChoice : '';
   const ctx = { level, hd, choice, comp, sp };
-  const features = def.features.map(x => ({ name: x.name, level: x.level, text: x.text, replaces: x.replaces, gained: level >= x.level,
-    now: level >= x.level && x.now ? x.now(ctx) : '' }));
+  const features = def.features.map(x => {
+    const lv = x.level || sp.advance?.level || 4;
+    return { name: x.name, level: lv, text: x.text, replaces: x.replaces, gained: level >= lv, now: level >= lv && x.now ? x.now(ctx) : '' };
+  });
   // An ability is gone from the level the companion would have had it, whenever its replacement arrives.
   const replaced = new Set(def.features.flatMap(x => x.replaces));
   const mods = blankMods();

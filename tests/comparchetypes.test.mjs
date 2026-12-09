@@ -81,6 +81,8 @@ test('precocious: Int, Wis and Cha instead of advancing, and twice the bonus tri
   assert.deepEqual([s.abilities.str, s.abilities.int, s.abilities.wis, s.abilities.cha], [15, 4, 16, 10], 'Str 13 + 2 (table), Int 2 + 2, Wis 12 + 4, Cha 6 + 4');
   assert.equal(s.bonusTricks, 6, '3 at 7th level, doubled');
   assert.equal(at(comp('Wolf', 'Precocious'), 2).bonusTricks, 1, 'not yet at 2nd');
+  const mind = lv => at(comp('Wolf', 'Precocious'), lv).archetype.features.find(x => x.name === 'Perspicacious mind');
+  assert.deepEqual([mind(6).level, mind(6).gained, mind(7).gained], [7, false, true], 'a wolf advances at 7th, so that is when it comes');
   assert.ok(!s.specials.includes('Evasion') && s.specials.includes('Devotion'));
 });
 
