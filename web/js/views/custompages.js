@@ -2,7 +2,9 @@
 // Each page is a pill; it holds attributes (named numbers, as on a Roll20 sheet), boxes of several kinds (abilities, items, spells,
 // feats, notes: KINDS in ../custompages.js says which fields each shows) and a box of free notes.
 // A box is read-first, like the rest of the sheet: it shows what you play from (name, uses, rolls, text); ✎ or a double-click opens its
-// fields (`editing`, not saved). The ⠿ grip drags a box to another place among the boxes of its kind. A roll button is a data-roll-dice button, so roller.js opens the usual roll window.
+// fields (`editing`, not saved), Done or Escape closes them. The ⠿ grip drags a box to another place among the boxes of its kind, or an
+// attribute to another row. A roll button is a data-roll-dice button, so roller.js opens the usual roll window.
+// Several fields redraw the tab when they change (a formula's buttons, an item's weight); `carry` keeps the keyboard where it was going.
 // The save shape and the uses arithmetic are in ../custompages.js.
 import { state, changed } from '../app.js';
 import { esc, $, confirmBox, toast } from '../ui.js';
@@ -11,7 +13,9 @@ import { KINDS, kindOf, itemsWeight, moveEntry, blankPage, blankEntry, blankStat
 
 const editing = new WeakSet(); // the boxes whose fields are open (a new box starts open)
 
-const PIPS_UP_TO = 10; // more uses than this show as a number instead of dots
+let carry = null; // {bind, index, at, select}: the field Tab or a click was heading for when a change redrew the tab under it
+
+const PIPS_UP_TO = 10, COUNT_FROM = 6; // dots up to 10 uses; the number beside them once the dots are too many to read at a glance // more uses than this show as a number instead of dots
 
 function usesHtml(e, path, edit) {
   const max = usesMax(e), left = usesLeft(e), word = kindOf(e).counted, rest = e.rest !== false;
@@ -19,7 +23,7 @@ function usesHtml(e, path, edit) {
   const shown = !max ? '' : max <= PIPS_UP_TO
     ? `<span class="pips" title="${left} of ${max} left">${Array.from({ length: max }, (_, k) => `<i class="pip ${k < left ? '' : 'used'}"></i>`).join('')}</span>`
     : '';
-  const count = max ? `<b class="cp-left" title="Left${rest ? ' today' : ''}">${left} / ${max}</b>` : '';
+  const count = max >= COUNT_FROM ? `<b class="cp-left" title="Left${rest ? ' today' : ''}">${left} / ${max}</b>` : '';
   const buttons = max ? `<span class="grow"></span>
         <button class="btn small ghost" data-cp-back="${path}" ${left >= max ? 'disabled' : ''} title="Give one back">＋</button>
         <button class="btn small ${left ? 'primary' : ''}" data-cp-use="${path}" ${left ? '' : 'disabled'} title="Spend one${rest ? '. A rest gives them all back.' : ''}">Use</button>` : '';
@@ -33,22 +37,25 @@ function usesHtml(e, path, edit) {
 }
 
 const ROLL_HELP = 'Dice to roll, like 1d20+5. Several go apart by “;” and may have a name: Attack: 1d20+@{str}; Damage: 2d6+3. '
-  + '@{name} is the number of an attribute on any of your pages (@{name|max} its maximum); From the sheet: @{str} to @{cha} (ability modifiers; @{str score} for the score), @{level}, @{bab}, @{fort}, @{ref}, @{will}, @{ac}, @{touch}, @{flat}, @{init}, @{cmb}, @{cmd}, @{hp}, @{speed} and any skill by name, like @{stealth}. '
+  + '@{name} is the number of an attribute on any of your pages (@{name|max} its maximum). From the sheet: @{str} to @{cha} (ability modifiers; @{str score} for the score), @{level}, @{bab}, @{fort}, @{ref}, @{will}, @{ac}, @{touch}, @{flat}, @{init}, @{cmb}, @{cmd}, @{hp}, @{speed} and any skill by name, like @{stealth}. '
   + 'Sums work too: + − * / and brackets, floor(), ceil(), round(), min(), max(). Fractions round down: 2d6+@{level}/2, or (@{level}/2)d6 for the number of dice.';
 
 /** The roll buttons under an entry's Roll box, or what is wrong with a formula. */
 function rollsHtml(e, vars) {
   const rolls = parseRolls(e.roll, vars);
   if (!rolls.length) return '';
-  const name = e.name || 'Ability';
+  const name = e.name || kindOf(e).name;
   const what = r => (r.label && !name.toLowerCase().includes(r.label.toLowerCase()) ? `${name} ${r.label}` : name); // not "Mythic Surge Surge"
   return `<div class="row cp-rolls">${rolls.map(r => r.error
     ? `<span class="small bad" title="${esc(r.error)}">⚠ ${esc(r.label ? r.label + ': ' : '')}${esc(r.error)}</span>`
     : `<button class="nb" data-roll-dice="${esc(r.expr)}" data-roll-scope="custom" data-roll-label="${esc(what(r))}" data-tip="${esc(what(r) + '\nClick to roll ' + r.expr)}">🎲 ${esc(r.label || r.expr)}</button>`).join('')}</div>`;
 }
 
+const grip = (list, i, title = 'Drag to move this box') => `<span class="cp-grip" draggable="true" data-cp-grip="${list}.${i}" title="${title}">⠿</span>`;
+
 /** One attribute: its name, its number with − and ＋, and a maximum if it has one. */
-const statHtml = (x, path) => `<div class="cp-stat" title="In a roll: @{${esc(x.name || 'name')}}${hasMax(x) ? ` and @{${esc(x.name || 'name')}|max}` : ''}">
+const statHtml = (x, path, i) => `<div class="cp-stat" data-cp-list="stats" data-cp-box="${i}" title="In a roll: @{${esc(x.name || 'name')}}${hasMax(x) ? ` and @{${esc(x.name || 'name')}|max}` : ''}">
+    ${grip('stats', i, 'Drag to move this attribute')}
     <input type="text" class="cp-stat-name" data-bind="${path}.name" data-rerender value="${esc(x.name || '')}" placeholder="Name">
     <span class="stepper"><button data-cp-step="-1" data-cp-stat="${path}" aria-label="One less" title="One less">−</button><button data-cp-step="1" data-cp-stat="${path}" aria-label="One more" title="One more">＋</button></span>
     <input type="number" class="num w3" data-bind="${path}.cur" data-type="num" data-rerender value="${esc(x.cur ?? 0)}" title="Its number now">
@@ -65,14 +72,12 @@ const itemHtml = (e, path) => `<div class="row cp-item">
 
 const kindSelect = (e, path) => `<select class="cp-kind" data-bind="${path}.kind" data-rerender title="What kind of box this is. Changing it keeps what you typed.">${KINDS.map(k => `<option value="${k.key}" ${k === kindOf(e) ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`;
 
-const grip = i => `<span class="cp-grip" draggable="true" data-cp-grip="${i}" title="Drag to move this box">⠿</span>`;
-
 /** A box as you read it in play: its name, what kind of thing it is, its uses and rolls, and its text. */
 function viewHtml(e, path, vars, k, i) {
   const facts = k.item ? [num(e.qty) !== 1 ? `×${num(e.qty)}` : '', num(e.weight) ? `${num(e.weight)} lb${num(e.qty) > 1 ? ' each' : ''}` : '', e.value].filter(Boolean) : [];
   const chips = [k.level && e.level !== '' && e.level != null ? `Level ${e.level}` : '', e.tag].filter(Boolean);
-  return `<div class="note-card cp-entry cp-view cp-${k.key} ${usesMax(e) && !usesLeft(e) ? 'spent' : ''}" data-cp-box="${i}" data-cp-kind="${k.key}">
-    <div class="row cp-top">${grip(i)}<span class="grow cp-name">${e.name ? esc(e.name) : `<span class="muted">Unnamed ${esc(k.name.toLowerCase())}</span>`}</span>
+  return `<div class="note-card cp-entry cp-view cp-${k.key} ${usesMax(e) && !usesLeft(e) ? 'spent' : ''}" data-cp-list="entries" data-cp-box="${i}" data-cp-kind="${k.key}">
+    <div class="row cp-top">${grip('entries', i)}<span class="grow cp-name">${e.name ? esc(e.name) : `<span class="muted">Unnamed ${esc(k.name.toLowerCase())}</span>`}</span>
       ${chips.map(t => `<span class="cp-chip">${esc(t)}</span>`).join('')}
       <button class="icon-btn" data-cp-edit="${path}" title="Edit (or double-click the box)">✎</button></div>
     ${facts.length ? `<div class="small muted cp-facts">${facts.map(esc).join(' · ')}</div>` : ''}
@@ -83,8 +88,8 @@ function viewHtml(e, path, vars, k, i) {
 function entryHtml(e, path, vars, i) {
   const k = kindOf(e);
   if (!editing.has(e)) return viewHtml(e, path, vars, k, i);
-  return `<div class="note-card cp-entry cp-edit cp-${k.key}" data-cp-box="${i}" data-cp-kind="${k.key}">
-    <div class="row cp-top">${grip(i)}<input type="text" class="grow cp-name" data-bind="${path}.name" value="${esc(e.name || '')}" placeholder="Name">
+  return `<div class="note-card cp-entry cp-edit cp-${k.key}" data-cp-list="entries" data-cp-box="${i}" data-cp-kind="${k.key}">
+    <div class="row cp-top">${grip('entries', i)}<input type="text" class="grow cp-name" data-bind="${path}.name" value="${esc(e.name || '')}" placeholder="Name">
       ${kindSelect(e, path)}
       <button class="btn small primary" data-cp-edit="${path}" title="Close the fields">Done</button>
       <button class="icon-btn" data-cp-del="${path}" title="Remove">✕</button></div>
@@ -129,13 +134,40 @@ export function renderCustomPages(body, c) {
           ${at > 0 ? '<button class="icon-btn" data-cp-move="-1" title="Move this page left">◀</button>' : ''}${at < pages.length - 1 ? '<button class="icon-btn" data-cp-move="1" title="Move this page right">▶</button>' : ''}
           <button class="btn small ghost" data-cp-drop title="Delete this page and everything on it">Delete page</button></div>
         <h3>Attributes <button class="btn small ghost" data-cp-stat-add>＋ Add</button></h3>
-        ${(p.stats ||= []).length ? `<div class="cp-stats">${p.stats.map((x, i) => statHtml(x, `customPages.${at}.stats.${i}`)).join('')}</div>`
+        ${(p.stats ||= []).length ? `<div class="cp-stats">${p.stats.map((x, i) => statHtml(x, `customPages.${at}.stats.${i}`, i)).join('')}</div>`
           : '<p class="muted small">Numbers of your own to track or to use in rolls: a mythic tier, sanity 40 / 60, hero points. An ability’s roll can use one as @{its name}.</p>'}
         <div class="row cp-add"><span class="small muted">Add</span>${KINDS.map(k => `<button class="btn small ghost" data-cp-add="${k.key}">＋ ${esc(k.name)}</button>`).join('')}</div>
         ${p.entries.length ? sectionsHtml(p, at, vars) : '<p class="muted small">Nothing here yet. Add an ability, an item, a spell, a feat or a note; give it dice to roll, or uses and charges, if it has them.</p>'}
         <h3>Page notes</h3>
         <textarea class="full cp-text" rows="8" data-bind="customPages.${at}.text" placeholder="The rules of this page, how you earn or spend things, anything to remember…">${esc(p.text || '')}</textarea>
       </section></div>`;
+
+  const fields = () => [...body.querySelectorAll('input, select, textarea, button:not([disabled])')];
+  // A field that redraws the tab on change would drop the keyboard: put it on the field the player was moving to.
+  if (carry && Date.now() - carry.at < 500) {
+    const { bind, index, select } = carry;
+    setTimeout(() => {
+      const el = bind ? fields().find(x => x.dataset.bind === bind) : fields()[index]; // a button has no path: it is found by its place
+      if (el && document.activeElement !== el) { el.focus(); if (select) el.select?.(); }
+    }, 0);
+  }
+  carry = null;
+  body.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') {
+      const box = ev.target.closest('.cp-edit');
+      if (!box) return;
+      ev.target.blur(); // its change, if any, is saved first
+      editing.delete(p.entries[+box.dataset.cpBox]);
+      return changed({ rerender: true });
+    }
+    if (ev.key !== 'Tab' || !('rerender' in ev.target.dataset)) return;
+    const index = fields().indexOf(ev.target) + (ev.shiftKey ? -1 : 1), next = fields()[index];
+    if (next) carry = { bind: next.dataset.bind, index, at: Date.now(), select: true };
+  });
+  body.addEventListener('pointerdown', ev => {
+    const to = ev.target.closest('[data-bind]'), now = document.activeElement;
+    if (to && now !== to && now?.dataset && 'rerender' in now.dataset && body.contains(now)) carry = { bind: to.dataset.bind, at: Date.now() };
+  });
 
   const entryAt = path => { const parts = path.split('.'), i = +parts.pop(), list = p[parts.pop()]; return { list, i, e: list[i] }; }; // an entry or a stat of this page
   body.addEventListener('click', async ev => {
@@ -177,7 +209,8 @@ export function renderCustomPages(body, c) {
     }
     if (ds.cpDrop !== undefined) {
       const full = p.entries.length || p.stats.length || p.text || p.name;
-      if (full && !await confirmBox(`Delete the page “${pageName(p, at)}”${p.entries.length ? ` and its ${p.entries.length} entr${p.entries.length === 1 ? 'y' : 'ies'}` : ''}?`, 'Delete page')) return;
+      const n = p.entries.length + p.stats.length;
+      if (full && !await confirmBox(`Delete the page “${pageName(p, at)}”${n ? ` and the ${n} thing${n === 1 ? '' : 's'} on it` : ''}?`, 'Delete page')) return;
       pages.splice(at, 1);
       state.customPage = Math.max(0, at - 1);
       return changed({ rerender: true });
@@ -194,7 +227,7 @@ export function renderCustomPages(body, c) {
       const { e } = entryAt(path);
       const left = spendUse(e, ds.cpUse ? 1 : -1);
       changed({ rerender: true });
-      if (ds.cpUse) toast(`${e.name || 'Ability'}: ${left} left today`);
+      if (ds.cpUse) toast(`${e.name || kindOf(e).name}: ${left} left${e.rest !== false ? ' today' : ''}`);
     }
   });
   body.addEventListener('dblclick', ev => {
@@ -204,36 +237,38 @@ export function renderCustomPages(body, c) {
     changed({ rerender: true });
   });
 
-  // Moving a box: drag its grip onto another box of the same kind, and it takes that box's place.
-  let from = null;
-  const boxes = () => [...body.querySelectorAll('.cp-entry')];
-  const clear = () => boxes().forEach(b => b.classList.remove('cp-dragging', 'cp-drop'));
+  // Moving a box or an attribute: drag its grip onto another one (a box of the same kind), and it takes that one's place.
+  let from = null; // {list: 'entries' | 'stats', i}
+  const rows = () => [...body.querySelectorAll('[data-cp-list]')];
+  const clear = () => rows().forEach(b => b.classList.remove('cp-dragging', 'cp-drop'));
   const target = ev => {
-    const box = ev.target.closest?.('.cp-entry');
-    return box && from !== null && +box.dataset.cpBox !== from && box.dataset.cpKind === kindOf(p.entries[from]).key ? box : null;
+    const row = ev.target.closest?.('[data-cp-list]');
+    if (!row || !from || row.dataset.cpList !== from.list || +row.dataset.cpBox === from.i) return null;
+    return from.list === 'stats' || row.dataset.cpKind === kindOf(p.entries[from.i]).key ? row : null;
   };
   body.addEventListener('dragstart', ev => {
     const g = ev.target.closest?.('[data-cp-grip]');
     if (!g) return;
-    from = +g.dataset.cpGrip;
-    const box = g.closest('.cp-entry');
+    const [list, i] = g.dataset.cpGrip.split('.');
+    from = { list, i: +i };
+    const row = g.closest('[data-cp-list]');
     ev.dataTransfer.effectAllowed = 'move';
-    ev.dataTransfer.setData('text/plain', p.entries[from]?.name || '');
-    ev.dataTransfer.setDragImage(box, 16, 16);
-    requestAnimationFrame(() => box.classList.add('cp-dragging'));
+    ev.dataTransfer.setData('text/plain', p[list][+i]?.name || '');
+    ev.dataTransfer.setDragImage(list === 'stats' ? row.querySelector('input') : row, 16, 16); // an attribute's row has no box of its own
+    requestAnimationFrame(() => row.classList.add('cp-dragging'));
   });
   body.addEventListener('dragover', ev => {
-    const box = target(ev);
-    if (!box) return;
+    const row = target(ev);
+    if (!row) return;
     ev.preventDefault();
-    boxes().forEach(b => b.classList.toggle('cp-drop', b === box));
+    rows().forEach(b => b.classList.toggle('cp-drop', b === row));
   });
   body.addEventListener('dragend', () => { from = null; clear(); });
   body.addEventListener('drop', ev => {
-    const box = target(ev);
-    if (!box) return;
+    const row = target(ev);
+    if (!row) return;
     ev.preventDefault();
-    moveEntry(p.entries, from, +box.dataset.cpBox);
+    moveEntry(p[from.list], from.i, +row.dataset.cpBox);
     from = null;
     changed({ rerender: true });
   });

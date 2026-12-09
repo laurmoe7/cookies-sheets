@@ -20,7 +20,7 @@ function reveal(name, text) {
   }
   if (!hit) return;
   hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  const target = hit.closest('tr,.card,li') || hit;
+  const target = hit.closest('tr,.note-card,.card,li') || hit;
   target.classList.remove('flash-hit');
   void target.offsetWidth;
   target.classList.add('flash-hit');

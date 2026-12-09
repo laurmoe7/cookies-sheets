@@ -542,6 +542,10 @@ export const LINES = {
     "Buffs and conditions. Mostly conditions in your case.",
     "Let me guess, you're confused, sick, and slightly on fire.",
   ],
+  'tab-custom': [
+    "Custom pages. So the real rules weren't enough for you.",
+    "Homebrew. Let me guess, your GM 'balanced' it himself.",
+  ],
   'tab-bio': [
     "Bio and notes. Write 'Cookie is right about everything'. Do it.",
     "Aww, the sad little backstory page.",
