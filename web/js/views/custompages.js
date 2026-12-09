@@ -56,17 +56,20 @@ function rollsHtml(e, vars) {
 
 const grip = (list, i, title = 'Drag to move this box') => `<span class="cp-grip" draggable="true" data-cp-grip="${list}.${i}" title="${title}">⠿</span>`;
 
-/** One attribute: its name, its number with − and ＋, and a maximum if it has one. */
-const statHtml = (x, path, i) => `<div class="cp-stat" data-cp-list="stats" data-cp-box="${i}" title="In a roll: @{${esc(x.name || 'name')}}${hasMax(x) ? ` and @{${esc(x.name || 'name')}|max}` : ''}">
+/** One attribute, laid out like a tracker on the Overview: its name, a bar when it has a maximum, − and ＋, and its number. */
+function statHtml(x, path, i) {
+  const max = hasMax(x) ? num(x.max) : 0, cur = num(x.cur);
+  return `<div class="res-row cp-stat" data-cp-list="stats" data-cp-box="${i}" title="In a roll: @{${esc(x.name || 'name')}}${hasMax(x) ? ` and @{${esc(x.name || 'name')}|max}` : ''}">
     ${grip('stats', i, 'Drag to move this attribute')}
-    <input type="text" class="cp-stat-name" data-bind="${path}.name" data-rerender value="${esc(x.name || '')}" placeholder="Name">
+    <div class="res-name"><input type="text" class="cp-stat-name" data-bind="${path}.name" data-rerender value="${esc(x.name || '')}" placeholder="Name (e.g. Mythic tier, Sanity)"></div>
+    ${max > 0 ? `<div class="res-bar"><div style="width:${Math.max(0, Math.min(100, cur / max * 100))}%"></div></div>` : '<div class="res-bar cp-hidden"></div>'}
     <span class="stepper"><button data-cp-step="-1" data-cp-stat="${path}" aria-label="One less" title="One less">−</button><button data-cp-step="1" data-cp-stat="${path}" aria-label="One more" title="One more">＋</button></span>
-    <input type="number" class="num w3" data-bind="${path}.cur" data-type="num" data-rerender value="${esc(x.cur ?? 0)}" title="Its number now">
-    <span class="muted">/</span>
-    <input type="number" class="num w3" data-bind="${path}.max" data-type="num" data-rerender value="${esc(x.max ?? '')}" placeholder="max" title="Its maximum. Leave it empty for a plain number (a tier, a bonus).">
-    ${hasMax(x) ? `<label class="small muted cp-stat-rest" title="A rest fills it back up to its maximum"><input type="checkbox" data-bind="${path}.rest" ${x.rest ? 'checked' : ''}> rest refills</label>` : '<span></span>'}
+    <b class="res-val cp-stat-val"><input type="number" class="num w3" data-bind="${path}.cur" data-type="num" data-rerender value="${esc(x.cur ?? 0)}" title="Its number now"> /
+      <input type="number" class="num w3" data-bind="${path}.max" data-type="num" data-rerender value="${esc(x.max ?? '')}" placeholder="max" title="Its maximum. Leave it empty for a plain number (a tier, a bonus)."></b>
+    <label class="small muted cp-stat-rest ${hasMax(x) ? '' : 'cp-hidden'}" title="A rest fills it back up to its maximum"><input type="checkbox" data-bind="${path}.rest" ${x.rest ? 'checked' : ''} ${hasMax(x) ? '' : 'disabled'}> rest refills</label>
     <button class="icon-btn cp-pin ${x.pin ? 'on' : ''}" data-cp-pin="${path}" aria-pressed="${!!x.pin}" title="${x.pin ? 'Shown on the Overview, in Class resources & trackers. Click to take it off.' : 'Show it on the Overview too, in Class resources & trackers'}">📌</button>
-    <button class="icon-btn" data-cp-del="${path}" title="Remove">✕</button></div>`;
+    <button class="icon-btn" data-cp-del="${path}" title="Remove this attribute">✕</button></div>`;
+}
 
 /** An item's own line: how many, what each weighs and what it is worth. */
 const itemHtml = (e, path) => `<div class="row cp-item">
@@ -119,8 +122,9 @@ function sectionsHtml(p, at, vars) {
     const mine = p.entries.map((e, i) => ({ e, i })).filter(x => kindOf(x.e) === k);
     if (!mine.length) return '';
     const lb = k.item ? itemsWeight(p) : 0;
-    return `<h3>${esc(k.plural)}${lb ? ` <span class="small muted cp-weight">${lb} lb</span>` : ''}</h3>
-      <div class="note-grid">${mine.map(x => entryHtml(x.e, `customPages.${at}.entries.${x.i}`, vars, x.i)).join('')}</div>`;
+    return `<section class="card">
+      <div class="row cp-card-head"><h3 class="grow">${esc(k.plural)}${lb ? ` <small>${lb} lb</small>` : ''}</h3><button class="btn small" data-cp-add="${k.key}">＋ ${esc(k.name)}</button></div>
+      <div class="note-grid">${mine.map(x => entryHtml(x.e, `customPages.${at}.entries.${x.i}`, vars, x.i)).join('')}</div></section>`;
   }).join('');
 }
 
@@ -151,19 +155,23 @@ export function renderCustomPages(body, c) {
         They can have dice to roll, and uses or charges that a rest refills.</p>
       <button class="btn primary" data-cp-new>＋ Add a page</button></section>`
     : `<div class="notes-tab custom-tab">
-      <div class="row subtab-bar"><div class="subtabs" role="tablist">${pills}</div><button class="btn small ghost" data-cp-new title="Another page of your own">＋ New page</button></div>
-      <section class="card">
+      <div class="row subtab-bar"><div class="subtabs" role="tablist">${pills}</div><button class="btn small" data-cp-new title="Another page of your own">＋ New page</button></div>
+      <section class="card cp-page">
         <div class="row cp-head"><input type="text" class="grow cp-title" data-bind="customPages.${at}.name" data-rerender value="${esc(p.name || '')}" placeholder="Name this page (Mythic, Boons, House rules…)">
           ${at > 0 ? '<button class="icon-btn" data-cp-move="-1" title="Move this page left">◀</button>' : ''}${at < pages.length - 1 ? '<button class="icon-btn" data-cp-move="1" title="Move this page right">▶</button>' : ''}
           <button class="btn small ghost" data-cp-share title="Save this page as a file another player can add with ＋ New page, From a file">Share</button>
           <button class="btn small ghost" data-cp-drop title="Delete this page and everything on it">Delete page</button></div>
-        <h3>Attributes <button class="btn small ghost" data-cp-stat-add>＋ Add</button></h3>
-        ${(p.stats ||= []).length ? `<div class="cp-stats">${p.stats.map((x, i) => statHtml(x, `customPages.${at}.stats.${i}`, i)).join('')}</div>`
-          : '<p class="muted small">Numbers of your own to track or to use in rolls: a mythic tier, sanity 40 / 60, hero points. An ability’s roll can use one as @{its name}.</p>'}
-        <div class="row cp-add"><span class="small muted">Add</span>${KINDS.map(k => `<button class="btn small ghost" data-cp-add="${k.key}">＋ ${esc(k.name)}</button>`).join('')}</div>
-        ${p.entries.length ? sectionsHtml(p, at, vars) : '<p class="muted small">Nothing here yet. Add an ability, an item, a spell, a feat or a note; give it dice to roll, or uses and charges, if it has them.</p>'}
+        <div class="row cp-add"><span class="small muted">Add</span><button class="btn small ghost" data-cp-stat-add title="A number of your own to track or to use in rolls: a mythic tier, sanity 40 / 60, hero points">＋ Attribute</button>${KINDS.map(k => `<button class="btn small ghost" data-cp-add="${k.key}">＋ ${esc(k.name)}</button>`).join('')}</div>
+        ${p.entries.length || (p.stats ||= []).length ? '' : '<p class="muted small cp-hint">Nothing on this page yet. An attribute is a number you track (a mythic tier, sanity, hero points); the rest are boxes with a description, dice to roll, uses or charges, and bonuses to your sheet.</p>'}
+      </section>
+      ${p.stats.length ? `<section class="card">
+        <div class="row cp-card-head"><h3 class="grow">Attributes</h3><button class="btn small" data-cp-stat-add>＋ Attribute</button></div>
+        ${p.stats.map((x, i) => statHtml(x, `customPages.${at}.stats.${i}`, i)).join('')}
+        <div class="small muted res-note">An ability’s roll can use one as @{its name}. 📌 shows it on the Overview too.</div></section>` : ''}
+      ${sectionsHtml(p, at, vars)}
+      <section class="card">
         <h3>Page notes</h3>
-        <textarea class="full cp-text" rows="8" data-bind="customPages.${at}.text" placeholder="The rules of this page, how you earn or spend things, anything to remember…">${esc(p.text || '')}</textarea>
+        <textarea class="full cp-text" rows="6" data-bind="customPages.${at}.text" placeholder="The rules of this page, how you earn or spend things, anything to remember…">${esc(p.text || '')}</textarea>
       </section></div>`;
 
   const fields = () => [...body.querySelectorAll('input, select, textarea, button:not([disabled])')];
@@ -302,7 +310,7 @@ export function renderCustomPages(body, c) {
     const row = g.closest('[data-cp-list]');
     ev.dataTransfer.effectAllowed = 'move';
     ev.dataTransfer.setData('text/plain', p[list][+i]?.name || '');
-    ev.dataTransfer.setDragImage(list === 'stats' ? row.querySelector('input') : row, 16, 16); // an attribute's row has no box of its own
+    ev.dataTransfer.setDragImage(row, 16, 16);
     requestAnimationFrame(() => row.classList.add('cp-dragging'));
   });
   body.addEventListener('dragover', ev => {
