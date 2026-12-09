@@ -495,6 +495,7 @@ export function compute(c, classesByName, opts = {}) {
   // ---- spellcasting ----
   const clSt = stack(listOf('cl'));
   const concSt = stack(listOf('concentration'));
+  const srSt = stack(listOf('srCheck')); // Spell Penetration, Elven Magic: caster level checks to overcome spell resistance only
   for (const [cls, n] of Object.entries(levels)) {
     const def = classesByName[cls];
     if (!def?.casting) continue;
@@ -518,6 +519,7 @@ export function compute(c, classesByName, opts = {}) {
       dcs.push(10 + sl + statMod);
     }
     bd[`spellcasting.${cls}.cl`] = parts({ label: `${cls} levels`, value: n }, { label: 'Prestige class levels', value: en - n }, { label: 'Class caster level adjustment', value: cast.cl_offset || 0 }, stackParts(listOf('cl')));
+    bd[`spellcasting.${cls}.srCheck`] = parts({ label: 'Caster level', value: cl }, stackParts(listOf('srCheck')));
     bd[`spellcasting.${cls}.concentration`] = parts({ label: 'Caster level', value: cl }, { label: ABIL_SHORT[cast.stat] + ' modifier', value: statMod }, stackParts(listOf('concentration')));
     // Spell Focus / Greater Spell Focus: +1 to the save DC of spells of that school (the DC row is per spell level, so the schools are listed beside it)
     const focus = {};
@@ -527,7 +529,7 @@ export function compute(c, classesByName, opts = {}) {
     }
     d.spellcasting[cls] = {
       focus, cl, stat: cast.stat, statMod, kind: cast.kind, lists: cast.lists, slots, known, prepared, dcs,
-      concentration: cl + statMod + concSt.total, maxLevel: cast.max_level, extracts: !!cast.extracts, hasExtraSlot: !!cast.domain,
+      concentration: cl + statMod + concSt.total, srCheck: cl + srSt.total, maxLevel: cast.max_level, extracts: !!cast.extracts, hasExtraSlot: !!cast.domain,
     };
   }
   // ---- spell-like abilities: caster level is the character's level unless the ability says otherwise; the save DC uses the ability named on it (Charisma by default) ----
@@ -537,7 +539,8 @@ export function compute(c, classesByName, opts = {}) {
     const max = Math.max(0, Math.floor(num(s.perDay))), unlimited = !max;
     bd[`spellLikes.${i}.cl`] = parts({ label: s.cl ? 'Caster level of this ability' : 'Character level', value: cl });
     bd[`spellLikes.${i}.concentration`] = parts({ label: 'Caster level', value: cl }, { label: ABIL_SHORT[stat] + ' modifier', value: mod });
-    return { cl, stat, mod, level: lvl, dc: 10 + lvl + mod, concentration: cl + mod, unlimited, max, left: unlimited ? Infinity : Math.max(0, max - Math.floor(num(s.used))) };
+    bd[`spellLikes.${i}.srCheck`] = parts({ label: 'Caster level', value: cl }, stackParts(listOf('srCheck')));
+    return { cl, stat, mod, level: lvl, dc: 10 + lvl + mod, concentration: cl + mod, srCheck: cl + srSt.total, unlimited, max, left: unlimited ? Infinity : Math.max(0, max - Math.floor(num(s.used))) };
   });
   return d;
 }

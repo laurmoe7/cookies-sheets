@@ -58,7 +58,7 @@ export const traitChoices = name => TRAITS[key(name)]?.choice || null;
 
 // Standard racial traits that are always on, by race. `trait` is the racial trait's name, so an alternate racial trait that replaces it turns it off.
 const RACES = {
-  Elf: [{ trait: 'Keen Senses', skills: { Perception: 2 } }],
+  Elf: [{ trait: 'Keen Senses', skills: { Perception: 2 } }, { trait: 'Elven Magic', srCheck: 2 }], // Spellcraft +2 to identify magic items too, but only for that
   Gnome: [{ trait: 'Keen Senses', skills: { Perception: 2 } }],
   'Half-Elf': [{ trait: 'Keen Senses', skills: { Perception: 2 } }],
   'Half-Orc': [{ trait: 'Intimidating', skills: { Intimidate: 2 } }],
@@ -112,6 +112,7 @@ export function autoEffects(c) {
     if (replaced.has(key(r.trait))) continue;
     const src = `${c.race}: ${r.trait}`;
     if (r.saves) for (const k of ['fort', 'ref', 'will']) mods.push({ target: k, value: r.saves, type: r.type || 'racial', source: src });
+    if (r.srCheck) mods.push({ target: 'srCheck', value: r.srCheck, type: 'racial', source: src });
     if (r.ac) mods.push({ target: 'ac', value: r.ac, type: r.acType || 'racial', source: src });
     for (const [skill, value] of Object.entries(r.skills || {})) skills.push({ skill, value, type: 'racial', source: src });
   }

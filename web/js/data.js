@@ -119,7 +119,7 @@ export const MOD_TARGETS = {
   extraAttack: 'Extra attack on a full attack (Haste)', meleeDamage: 'Melee damage', rangedDamage: 'Ranged damage',
   ac: 'Armor Class', saves: 'All saves', fort: 'Fortitude', ref: 'Reflex', will: 'Will',
   skills: 'All skills', checks: 'Ability & skill checks', init: 'Initiative', cmb: 'CMB', cmd: 'CMD',
-  speed: 'Speed (ft.)', hp: 'Max HP', cl: 'Caster level', concentration: 'Concentration',
+  speed: 'Speed (ft.)', hp: 'Max HP', cl: 'Caster level', concentration: 'Concentration', srCheck: 'Caster level vs spell resistance',
 };
 
 /** A modifier target's name: one of MOD_TARGETS, or "skill:Stealth" for a bonus to one skill (cloak of elvenkind). */
@@ -189,6 +189,8 @@ export const BUFF_PRESETS = [
   { name: 'Iron Will', group: 'Feat', effects: [{ target: 'will', value: 2, type: 'untyped' }] },
   { name: 'Lightning Reflexes', group: 'Feat', effects: [{ target: 'ref', value: 2, type: 'untyped' }] },
   { name: 'Improved Initiative', group: 'Feat', effects: [{ target: 'init', value: 4, type: 'untyped' }] },
+  { name: 'Spell Penetration', group: 'Feat', effects: [{ target: 'srCheck', value: 2, type: 'untyped' }], note: "+2 on caster level checks to overcome spell resistance." },
+  { name: 'Greater Spell Penetration', group: 'Feat', effects: [{ target: 'srCheck', value: 2, type: 'untyped' }], note: "Another +2 on caster level checks to overcome spell resistance, on top of Spell Penetration." },
   { name: 'Longstrider', group: 'Spell', effects: [{ target: 'speed', value: 10, type: 'enhancement' }] },
   { name: 'Expeditious Retreat', group: 'Spell', effects: [{ target: 'speed', value: 30, type: 'enhancement' }] },
   { name: 'Bestow Curse (-4)', group: 'Spell', effects: [{ target: 'attack', value: -4, type: 'untyped' }, { target: 'saves', value: -4, type: 'untyped' }, { target: 'checks', value: -4, type: 'untyped' }], note: "The -4 on attack rolls, saves, ability checks and skill checks version of the curse." },

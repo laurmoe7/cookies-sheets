@@ -450,7 +450,7 @@ export const SLA_KEY = 'Spell-like';
 function casterOf(d, cls, i) {
   if (cls !== SLA_KEY) return d?.spellcasting?.[cls];
   const s = d?.spellLikes?.[i];
-  return s && { cl: s.cl, dc: s.dc, dcs: { [s.level]: s.dc }, concentration: s.concentration, kind: 'spelllike', stat: s.stat };
+  return s && { cl: s.cl, dc: s.dc, dcs: { [s.level]: s.dc }, concentration: s.concentration, srCheck: s.srCheck, kind: 'spelllike', stat: s.stat };
 }
 const spellsOf = (c, cls) => (cls === SLA_KEY ? c?.spellLikes : c?.spellbooks?.[cls]?.spells);
 
@@ -533,7 +533,7 @@ async function spellWindow(btn) {
   const active = !!sp.active; // already cast and still going (Flaming Sphere, Spiritual Weapon): rolls are for its damage and use nothing up
   openSpellRoll({
     name, entry, known: !!(entry && sp.id), // custom spells have no data, so offer every chip
-    cl: sc.cl, conc: sc.concentration, level: sp.level, path,
+    cl: sc.cl, conc: sc.concentration, srCheck: sc.srCheck, level: sp.level, path,
     dc: sla ? sc.dc : sc.dcs[sp.level], // a spell-like ability's own level can be blank or odd; its DC was worked out from the clamped one
     head: sla ? `Spell-like ability, caster level ${sc.cl}` : `${cls} caster level ${sc.cl}`,
     cast: spellCast(cls, sp, sc, idx),
@@ -551,7 +551,7 @@ export function itemSpellWindow({ name, entry, cl, dc, level, head, cast = null 
 }
 
 /** The spell roll window, for a spell on the Spells tab or one from an item (`item`: no concentration chips, plain touch attacks only). */
-function openSpellRoll({ name, entry, known, cl, conc = 0, dc, level, path = '', head, cast = null, live = null, item = false }) {
+function openSpellRoll({ name, entry, known, cl, conc = 0, srCheck = cl, dc, level, path = '', head, cast = null, live = null, item = false }) {
   const c = state.char, d = state.derived;
   const info = spellInfo(entry, cl);
   const delivery = known && !item ? touchDeliveries(info, c, d) : [];
@@ -562,7 +562,9 @@ function openSpellRoll({ name, entry, known, cl, conc = 0, dc, level, path = '',
     ...(!known || (info.attack === 'melee' && !deliverAs) ? [chip('To hit: melee ' + (info.touch === false ? 'attack' : 'touch'), d.melee, 'melee ' + (info.touch === false ? 'attack' : 'touch attack'), 'melee')] : []),
     ...(item ? [] : [chip('Concentration', conc, 'concentration check', `${path}.concentration`),
       chip('Cast defensively (DC ' + (15 + 2 * (Number(level) || 0)) + ')', conc, 'cast defensively, DC ' + (15 + 2 * (Number(level) || 0)), `${path}.concentration`)]),
-    ...(!known || info.sr ? [chip('Caster level check', cl, 'caster level check' + (info.sr ? ' to beat spell resistance' : ''), `${path}.cl`)] : []),
+    // Beating spell resistance adds Spell Penetration and the like; an item's spell (no path) rolls its own caster level
+    ...(!known || info.sr ? [chip('Spell resistance', path ? srCheck : cl, 'caster level check to beat spell resistance', path ? `${path}.srCheck` : '')] : []),
+    ...(!known ? [chip('Caster level check', cl, 'caster level check', `${path}.cl`)] : []),
   ];
   const facts = [head,
     info.save ? `${info.save.label}${dc != null && info.save.type ? `, DC ${dc}` : ''}` : known ? 'no saving throw' : (dc != null ? `save DC ${dc}` : ''),

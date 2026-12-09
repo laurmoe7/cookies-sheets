@@ -189,6 +189,21 @@ test('wizard 1: slots, bonus spell, school slot, DCs, concentration', () => {
   assert.equal(sc.slots[0], 3, 'no extra cantrip');
 });
 
+test('caster level check vs spell resistance: Spell Penetration, Greater Spell Penetration and Elven Magic add to it, not to caster level', () => {
+  const human = make({ raceChoice: 'int', base: { int: 16 }, levels: ['Wizard', 'Wizard', 'Wizard'] });
+  assert.equal(calc(human).spellcasting.Wizard.srCheck, 3, 'no feats: just caster level 3');
+  const c = make({ race: 'Elf', base: { int: 16 }, levels: ['Wizard', 'Wizard', 'Wizard'],
+    feats: [{ name: 'Spell Penetration' }, { name: 'Greater Spell Penetration' }], spellLikes: [{ name: 'Daze', level: 0, perDay: '', used: 0, cl: '', ability: 'cha' }] });
+  const d = calc(c), sc = d.spellcasting.Wizard;
+  assert.equal(sc.cl, 3, 'the feats do not raise caster level itself');
+  assert.equal(sc.srCheck, 3 + 2 + 2 + 2, 'CL 3 + Spell Penetration 2 + Greater 2 + Elven Magic 2 (racial) = 9');
+  assert.equal(d.bd['spellcasting.Wizard.srCheck'].reduce((n, p) => n + p.value, 0), 9, 'the breakdown adds up to the total');
+  assert.equal(sc.concentration, 3 + 4, 'concentration is untouched: CL 3 + Int 4 (16 + 2 elf = 18)');
+  assert.equal(d.spellLikes[0].srCheck, 3 + 6, 'a spell-like ability: CL 3 (character level) + the same 6');
+  c.traits = [{ name: 'Lightbringer', replaces: ['Elven Magic'] }];
+  assert.equal(calc(c).spellcasting.Wizard.srCheck, 3 + 4, 'an alternate racial trait that replaces Elven Magic drops its +2');
+});
+
 test('prestige class: eldritch knight adds its BAB and saves and advances wizard spellcasting', () => {
   // Wizard 5 / Eldritch Knight 3; EK 1st level advances nothing, 2nd and 3rd advance the wizard.
   const c = make({ raceChoice: 'int', base: { int: 16 }, levels: [...repeat('Wizard', 5), ...repeat('Eldritch Knight', 3)] });

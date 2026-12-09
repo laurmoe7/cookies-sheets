@@ -868,6 +868,7 @@ function spells(body, c, d) {
         <div class="sb-title"><h3>${esc(cls)} ${sc.extracts ? 'extracts' : 'spells'}</h3><span class="muted small">${esc(sc.kind)} · ${CASTING_STAT_NAMES[sc.stat]}</span></div>
         <div class="sb-tools">
           <span class="pill" title="Roll a caster level check (d20 + caster level)">Caster level ${roll(`spellcasting.${cls}.cl`, cls + ' caster level check', `<b>${sc.cl}</b>`)}</span>
+          <span class="pill" title="Roll to beat a creature's spell resistance: d20 + caster level${sc.srCheck !== sc.cl ? ' + Spell Penetration and the like' : ''}. Meet or beat its SR">${ref('Spell Resistance', 'Rules', 'vs SR')} ${roll(`spellcasting.${cls}.srCheck`, cls + ' caster level check vs spell resistance', `<b>${sign(sc.srCheck)}</b>`)}</span>
           <span class="pill" title="d20 + caster level + ${sc.stat.toUpperCase()} modifier">${ref('Concentration', 'Rules')} ${roll(`spellcasting.${cls}.concentration`, cls + ' concentration', `<b>${sign(sc.concentration)}</b>`)}</span>
           ${d.asf && ['Wizard', 'Sorcerer', 'Witch', 'Magus', 'Arcanist', 'Bard', 'Summoner', 'Skald', 'Bloodrager'].includes(cls) ? `<span class="pill warn" title="Arcane spell failure from armor">ASF ${d.asf}%</span>` : ''}
           ${sc.hasExtraSlot ? `<label class="small" title="Cleric/druid domain, wizard specialist school, or shaman spirit slot">${chk(`spellbooks.${cls}.extraSlot`, { rerender: true })} Domain / school slot</label>` : ''}
