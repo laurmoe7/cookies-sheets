@@ -19,6 +19,7 @@ export const CHANGELOG = [
       'Class abilities: clicking a pool’s name in Class resources & trackers (lay on hands, smite evil, rage…) opens the ability on the right with its Roll, uses and Use button, like on the Spells tab.',
       'Class abilities: a paladin’s lay on hands lists the mercies it carries (from 3rd level), with Choose mercies to pick them by level; until then they are read from the level-up notes. Greater Mercy adds its +1d6 heal to the roll.',
       'Spells: about 800 spells from later books (Occult Adventures, Ultimate Wilderness, Inner Sea Gods, Undead Slayer’s Handbook and more) are in the compendium and on their class lists. A god’s or a race’s own spell says who may learn it.',
+      'Spells: a god’s or race’s own spell has a badge in the pickers and on its chip, red when your deity or race does not fit, and a warning banner on its description.',
       'Spells: a “vs SR” roll beside each class’s caster level rolls to beat spell resistance, with Spell Penetration, Greater Spell Penetration and an elf’s Elven Magic added; a spell’s roll window uses it too.',
       'Companions: an animal companion can take an archetype (Ambusher, Charger, Draconic, Racer and 17 more). Pick it next to the species.',
       'Companions: an archetype takes off the abilities it replaces, lists its own with the level each arrives, and works out its numbers (speed, natural armor, initiative, skills, bonus tricks, barding, resistances).',

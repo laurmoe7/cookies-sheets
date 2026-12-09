@@ -244,6 +244,22 @@ def split_restriction(level_text):
     return (m.group(1), m.group(2).strip()) if m else (level_text or '', '')
 
 
+# Restrictions that name a race or a culture (AoN gives them like a god: 'bard 3 (Taldan)'); every other one names a god.
+RESTRICTION_RACES = {'Catfolk', 'Chelaxian', 'Drow', 'Dwarf', 'Garundi', 'Gathlain', 'Ghoran', 'Goblin', 'Grippli', 'Half-Orc', 'Halfling',
+                     'Keleshite', 'Kellid', 'Kobold', 'Nagaji', 'Shoanti', 'Taldan', 'Tengu', 'Tian', 'Tiefling', 'Ulfen', 'Varisian',
+                     'Vine Leshy', 'werebear'}
+
+
+def spell_restriction(level_text):
+    """Who alone may learn a spell, from the end of its level line: {kind: 'god' | 'race', name, text}, or None. Pure (tested)."""
+    name = split_restriction(level_text)[1]
+    if not name:
+        return None
+    if name in RESTRICTION_RACES:
+        return dict(kind='race', name=name, text=f'Only {name} characters can learn this spell')
+    return dict(kind='god', name=name, text=f'Only worshipers of {name} can learn this spell')
+
+
 def parse_level_text(text):
     """'Sorcerer: 3; Wizard: 3' or 'sorcerer/wizard 3, magus 3' -> {Class: level}. A trailing restriction, as in
     'cleric 1, warpriest 1 (Abadar)', is not part of the last class. Pure (tested)."""
@@ -494,12 +510,14 @@ def spell_entry(r):
     meta = dict(school=r['school'], subschool=r['subschool'], descriptor=r['descriptor'], levels=parse_level_text(r['spell_level']),
                 casting_time=r['casting_time'], components=r['components'], range=r['range'],
                 duration=r['duration'], save=r['saving_throw'], sr=r['spell_resistence'])
-    summary = (r.get('short_description') or '').strip()
-    restricted = split_restriction(r['spell_level'])[1]
+    restricted = spell_restriction(r['spell_level'])
     if restricted:
-        summary = (summary + ' ' if summary else '') + f'Only for {restricted}.'
+        meta['restricted'] = restricted
+        banner = (f'<p class="spell-restricted"><b>⚠ Restricted spell.</b> {html.escape(restricted["text"])}, '
+                  'even from a class list it is on.</p>')
+        stat = banner + stat
     return dict(cat='Spell', sub=r['school'], name=r['name'], source=r['source'],
-                summary=summary, html=stat + body,
+                summary=(r.get('short_description') or '').strip(), html=stat + body,
                 meta=json.dumps(meta), text=clean(body))
 
 

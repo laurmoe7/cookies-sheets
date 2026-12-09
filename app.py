@@ -357,7 +357,7 @@ def spells(cls='', level='', q='', school='', limit=1500):
         out.append(dict(id=r['id'], name=r['name'], school=r['sub'], source=r['source'], summary=r['summary'],
                         level=lvl, levels=meta.get('levels', {}), casting_time=meta.get('casting_time'),
                         range=meta.get('range'), duration=meta.get('duration'), save=meta.get('save'),
-                        sr=meta.get('sr'), components=meta.get('components')))
+                        sr=meta.get('sr'), components=meta.get('components'), restricted=meta.get('restricted')))
         if len(out) >= limit:
             break
     return out

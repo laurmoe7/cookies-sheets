@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { SCHOOLS } from '../data.js';
 import { remaining, pickableLevels, describeRemaining } from '../spellrules.js';
 import { esc, $, $$, modal, debounce, toast } from '../ui.js';
+import { restrictionBadge, restrictionFit, restrictionNote } from '../spellrestrict.js';
 
 const LV = l => (l === 0 ? 'Cantrip' : `Level ${l}`);
 
@@ -14,8 +15,9 @@ const LV = l => (l === 0 ? 'Cantrip' : `Level ${l}`);
  * @param picks      array of spells chosen this level; added to in place
  * @param known      names already on the character's list (shown as "known", can't be picked again)
  * @param onChange   called after each pick or removal
+ * @param char       the character (its deity and race decide whether a god's or race's own spell is allowed)
  */
-export function chooseSpells({ cls, lists, allowance, picks, known, onChange = () => {} }) {
+export function chooseSpells({ cls, lists, allowance, picks, known, onChange = () => {}, char = null }) {
   return modal(`Choose ${cls} spells`, (body, close) => {
     body.innerHTML = `<div class="pick-status" id="sp-status"></div>
       <div class="row">
@@ -57,7 +59,7 @@ export function chooseSpells({ cls, lists, allowance, picks, known, onChange = (
       list.innerHTML = rows.map((r, i) => {
         const isKnown = knownSet.has(r.name.toLowerCase()), isPicked = picked.has(r.name.toLowerCase());
         return `<div class="pick-row ${isKnown || isPicked ? 'known' : ''}" data-i="${i}">
-          <div><b>${esc(r.name)}</b> <span class="muted small">${LV(r.level)} · ${esc(r.school || '')}</span></div>
+          <div><b>${esc(r.name)}</b> <span class="muted small">${LV(r.level)} · ${esc(r.school || '')}</span> ${restrictionBadge(r.restricted, char, { long: true })}</div>
           <div class="muted small">${esc(r.summary || '')}</div>
           ${isKnown ? '<span class="small muted">known</span>' : isPicked ? '<span class="small good">added ✓</span>' : `<button class="btn small primary" data-pick="${i}">Add</button>`}</div>`;
       }).join('') || '<p class="pad muted">No spells match.</p>';
@@ -76,7 +78,8 @@ export function chooseSpells({ cls, lists, allowance, picks, known, onChange = (
     /** Takes a spell (from its row or from the preview's button). */
     const take = r => {
       if (!pickableLevels(rem()).includes(r.level)) { toast(`No ${LV(r.level).toLowerCase()} picks left`, 'err'); return false; }
-      picks.push({ id: r.id, name: r.name, level: r.level, school: r.school, summary: r.summary });
+      picks.push({ id: r.id, name: r.name, level: r.level, school: r.school, summary: r.summary, ...(r.restricted ? { restricted: r.restricted } : {}) });
+      if (r.restricted && restrictionFit(r.restricted, char) !== 'yes') toast(`${r.name}: ${restrictionNote(r.restricted, char)}`, 'err');
       onChange();
       if (rem().total === 0) { toast('All spells chosen', 'good'); close(true); return true; }
       refresh();

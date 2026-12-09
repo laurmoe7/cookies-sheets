@@ -596,14 +596,14 @@ function detail(el, c, d, newLevel) {
     const t = b.dataset.cls, sc = after.spellcasting[t];
     const book = c.spellbooks[t] || { spells: [] };
     await chooseSpells({ cls: t, lists: sc.lists, allowance: spellAllowance(c, state.classesByName[t], after), picks: (draft.spellsBy[t] ||= []),
-      known: [...book.spells, ...(draft.favsBy[t] || [])].map(s => s.name) });
+      known: [...book.spells, ...(draft.favsBy[t] || [])].map(s => s.name), char: c });
     rerender();
   }));
   // Favourites: spells picked only to have them on the Spells tab (prepared casters can prepare anything on their list), with no limit.
   $$('[data-choose-favs]', el).forEach(b => (b.onclick = async () => {
     const t = b.dataset.cls, sc = after.spellcasting[t];
     const book = c.spellbooks[t] || { spells: [] };
-    await chooseSpells({ cls: t, lists: sc.lists, allowance: favoritesAllowance(sc), picks: (draft.favsBy[t] ||= []), known: [...book.spells, ...(draft.spellsBy[t] || [])].map(s => s.name) });
+    await chooseSpells({ cls: t, lists: sc.lists, allowance: favoritesAllowance(sc), picks: (draft.favsBy[t] ||= []), known: [...book.spells, ...(draft.spellsBy[t] || [])].map(s => s.name), char: c });
     rerender();
   }));
   $$('[data-rm-fav]', el).forEach(b => (b.onclick = () => { draft.favsBy[b.dataset.cls].splice(+b.dataset.rmFav, 1); rerender(); }));
@@ -799,7 +799,8 @@ async function apply(c, d, def, newLevel, rankBudget, ranksUsed, getsAbility, af
     const add = [...(draft.spellsBy[t] || []), ...(draft.favsBy[t] || [])];
     if (!add.length) continue;
     const book = (c.spellbooks[t] ||= { spells: [], used: Array(10).fill(0), extraSlot: false });
-    for (const s of add) book.spells.push({ id: s.id, name: s.name, level: s.level, school: s.school, summary: s.summary, prepared: 0, cast: 0, addedAt: newLevel });
+    for (const s of add) book.spells.push({ id: s.id, name: s.name, level: s.level, school: s.school, summary: s.summary, prepared: 0, cast: 0, addedAt: newLevel,
+      ...(s.restricted ? { restricted: s.restricted } : {}) });
   }
   // Domains, bloodline...: a changed choice takes its old spells away; then every class this level touches gets the spells its choices grant now.
   c.grantChoices ||= {};

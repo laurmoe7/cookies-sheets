@@ -174,7 +174,12 @@ class Drawbacks(unittest.TestCase):
         self.assertEqual(split_restriction('summoner (unchained) 2'), ('summoner (unchained) 2', ''), 'a class name in brackets is not a restriction')
         self.assertEqual(parse_level_text('cleric 1, warpriest 1 (Abadar)'), {'Cleric': 1, 'Warpriest': 1}, 'the last class is kept')
         e = spell_entry(dict(row, spell_level='cleric 1 (Abadar)', short_description='Force the truth.'))
-        self.assertEqual(e['summary'], 'Force the truth. Only for Abadar.')
+        self.assertEqual(json.loads(e['meta'])['restricted'],
+                         dict(kind='god', name='Abadar', text='Only worshipers of Abadar can learn this spell'))
+        self.assertTrue(e['html'].startswith('<p class="spell-restricted">'), 'the warning comes before the stat block')
+        e = spell_entry(dict(row, spell_level='bard 3, skald 3 (Taldan)'))
+        self.assertEqual(json.loads(e['meta'])['restricted']['kind'], 'race', 'a culture is a race restriction')
+        self.assertNotIn('restricted', json.loads(spell_entry(row)['meta']), 'an open spell has none')
 
         entries = [dict(cat='Spell', sub='x', name='Sphere of Warding', source='x', html='', meta='{}')]
         self.assertEqual(merge_aon_spells(entries, [row]), 0, 'a spell already there is skipped')

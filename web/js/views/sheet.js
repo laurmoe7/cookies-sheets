@@ -31,6 +31,7 @@ import { guessCharges, chargesRecord, chargesLeft, spendCharges } from '../charg
 import { mercyBlock, pickMercies } from './mercy.js';
 import { abilityRollWindow } from '../roller.js';
 import { itemSpellOf } from '../itemspell.js';
+import { restrictionBadge, restrictionFit, restrictionNote } from '../spellrestrict.js';
 import { rollItemSpell, rollable } from './itemroll.js';
 import { currentOf } from '../resources.js';
 import { weaponFxRow, wireWeaponFx, editWeaponFx } from './weaponfx.js';
@@ -901,7 +902,7 @@ function spells(body, c, d) {
         const chip = s => {
           const left = num(s.prepared), spent = num(s.cast);
           const pips = prepared && l > 0 ? `<span class="pips" title="${left} prepared${spent ? `, ${spent} cast` : ''}">${'<i class="pip"></i>'.repeat(Math.min(left, 9))}${'<i class="pip used"></i>'.repeat(Math.min(spent, 9))}</span>` : '';
-          return `<button class="sp-chip ${isActive(cls, s.i) ? 'on' : ''} ${prepared && l > 0 ? (left || spent ? 'ready' : 'idle') : ''}" data-sp-select="${s.i}" data-level="${l}" data-tip="${esc(s.id ? (s.summary || '') : (s.notes || ''))}" aria-pressed="${isActive(cls, s.i)}"><span class="sp-n">${esc(s.name || 'New spell')}</span>${s.school ? `<span class="sp-s">${esc(s.school)}</span>` : ''}${s.granted ? `<span class="sp-g" title="Granted by your ${esc(s.granted)}">✦</span>` : ''}${liveMark(s)}${pips}</button>`;
+          return `<button class="sp-chip ${isActive(cls, s.i) ? 'on' : ''} ${prepared && l > 0 ? (left || spent ? 'ready' : 'idle') : ''} ${s.restricted && restrictionFit(s.restricted, c) === 'no' ? 'sp-forbidden' : ''}" data-sp-select="${s.i}" data-level="${l}" data-tip="${esc(s.id ? (s.summary || '') : (s.notes || ''))}" aria-pressed="${isActive(cls, s.i)}"><span class="sp-n">${esc(s.name || 'New spell')}</span>${s.school ? `<span class="sp-s">${esc(s.school)}</span>` : ''}${s.granted ? `<span class="sp-g" title="Granted by your ${esc(s.granted)}">✦</span>` : ''}${restrictionBadge(s.restricted, c)}${liveMark(s)}${pips}</button>`;
         };
         return `<div class="spell-level">
           <div class="sl-head"><h4>${l === 0 ? (sc.extracts ? 'Level 0' : 'Cantrips / Orisons') : ORD[l] + ' level'}</h4>${count}${heading}<span class="grow"></span>
@@ -950,7 +951,8 @@ function spells(body, c, d) {
       await pickSpell(cls, sc, lvl, {
         known: book.spells.map(s => s.name),
         onPick: picked => {
-          book.spells.push({ id: picked.id, name: picked.name, level: picked.level ?? lvl, school: picked.school, summary: picked.summary, prepared: 0, cast: 0 });
+          book.spells.push({ id: picked.id, name: picked.name, level: picked.level ?? lvl, school: picked.school, summary: picked.summary, prepared: 0, cast: 0,
+            ...(picked.restricted ? { restricted: picked.restricted } : {}) });
           changed({ rerender: true });
         },
       });
@@ -1715,7 +1717,7 @@ export function pickSpell(cls, sc, level, { known = [], onPick } = {}) {
       list.innerHTML = rows.map((r, i) => {
         const n = r.name.toLowerCase(), isAdded = added.has(n), isKnown = !isAdded && have.has(n);
         return `<div class="pick-row ${isKnown || isAdded ? 'known' : ''}" data-i="${i}">
-        <div><b>${esc(r.name)}</b> <span class="muted small">L${r.level} · ${esc(r.school || '')}</span></div>
+        <div><b>${esc(r.name)}</b> <span class="muted small">L${r.level} · ${esc(r.school || '')}</span> ${restrictionBadge(r.restricted, state.char, { long: true })}</div>
         <div class="muted small">${esc(r.summary || '')}</div>${isAdded ? '<span class="small good">added ✓</span>' : isKnown ? '<span class="small muted">known</span>' : `<button class="btn small primary" data-pick="${i}">Add</button>`}</div>`;
       }).join('') || '<p class="pad muted">No spells match.</p>';
     }, 120);
@@ -1726,7 +1728,8 @@ export function pickSpell(cls, sc, level, { known = [], onPick } = {}) {
       onPick(r);
       added.add(n);
       have.add(n);
-      toast(`${r.name} added`, 'good');
+      if (r.restricted && restrictionFit(r.restricted, state.char) !== 'yes') toast(`${r.name} added. ${restrictionNote(r.restricted, state.char)}`, 'err');
+      else toast(`${r.name} added`, 'good');
       run();
     };
     [q, lv, sch].forEach(x => x.addEventListener('input', run));
