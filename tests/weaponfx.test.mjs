@@ -26,6 +26,10 @@ test('multiplyDice multiplies dice counts and flat numbers', () => {
   assert.equal(multiplyDice('1d8', 2), '2d8');
   assert.equal(multiplyDice('2d6+3', 3), '6d6+9');
   assert.equal(multiplyDice('—', 2), '', 'not dice');
+  // a critical hit on a spell or a natural attack: 1d6-1 ×2 is 2d6 and -1×2 = -2; spaces are ignored
+  assert.equal(multiplyDice('1d6-1', 2), '2d6-2');
+  assert.equal(multiplyDice(' 5d6 + 3 ', 2), '10d6+6');
+  assert.equal(multiplyDice('5d6 fire', 2), '', 'words are not dice');
 });
 
 test('+1 flaming keen longsword: attack, damage with the fire die, and the keen critical', () => {

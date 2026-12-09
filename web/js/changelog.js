@@ -18,6 +18,7 @@ export const CHANGELOG = [
       'Companions: an archetype takes off the abilities it replaces, lists its own with the level each arrives, and works out its numbers (speed, natural armor, initiative, skills, bonus tricks, barding, resistances).',
       'Companions: an Untrained skills fold-out under a companion’s Skills lists every other skill it can try without ranks (Acrobatics, Climb, Swim…), each one click to roll.',
       'Companions: a roll modifier you set for yourself (a range increment, a kept −2…) no longer comes off your companion’s rolls too. Each companion keeps its own, and its roll window no longer talks about your buffs.',
+      'Roll window: a “Critical hit ×3” tick on damage rolls multiplies the damage: a weapon’s by its multiplier, a ray’s or touch spell’s (and a companion’s natural attack) by 2. It starts unticked on every roll.',
       'Roll window: Vital Strike’s extra weapon dice are no longer multiplied on a critical hit (the feat adds them once).',
     ],
   },

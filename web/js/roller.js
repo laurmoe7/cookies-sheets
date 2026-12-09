@@ -4,11 +4,12 @@
 //   data-roll="init"              d20 + a derived value (any path in compute() output, e.g. saves.fort.total, skills.Stealth.total)
 //   data-roll-label="Initiative"  shown in the message
 //   data-roll-add="7" / data-roll-dice="1d6+2"   a literal d20 bonus or dice expression (companion cards)
+//   data-roll-crit="2"            on a data-roll-dice damage roll: the roll window offers a critical hit that multiplies it
 //   data-roll-weapon="2" data-roll-kind="attack|damage|full"   a weapon row
 // The roll bar (in the buff strip) holds Advantage / Disadvantage for the next d20 roll, the Modifier chip (situational + and -, such as
 // not being proficient or shooting past a range increment), the dice box, and the Discord switch.
 import { rollMessage, rollMany, bonusText, addMods, modsLabel, MOD_PRESETS, adjustPreset, presetsFor, sendName, parseDice, damagePresets, parseDamageMod, addDamageMods, damageLabel } from './dice.js';
-import { parseCrit } from './weaponfx.js';
+import { parseCrit, multiplyDice } from './weaponfx.js';
 import { spellInfo, touchDeliveries } from './spellinfo.js';
 import { state, changed } from './app.js';
 import { getPath, toast, esc, modal } from './ui.js';
@@ -146,7 +147,7 @@ function plan(el) {
   // a literal number or dice is a companion's roll, not the character's: it gets its own modifiers and none of the character's buffs
   const other = 'comp:' + (ds.rollScope || '');
   if (ds.rollAdd !== undefined) return { expr: 'd20' + bonusText(ds.rollAdd), label: ds.rollLabel || '', scope: other };
-  if (ds.rollDice !== undefined) return { expr: ds.rollDice, label: ds.rollLabel || '', scope: other };
+  if (ds.rollDice !== undefined) return { expr: ds.rollDice, label: ds.rollLabel || '', scope: other, critMult: multiplyDice(ds.rollDice, 2) ? +ds.rollCrit || 0 : 0 };
   if (ds.rollWeapon !== undefined) {
     const i = +ds.rollWeapon, w = c.weapons[i], dw = d.weapons[i];
     if (!w || !dw) return null;
@@ -246,7 +247,12 @@ function rollWindow(p0, attack0, sp = null) {
   let castOn = !!sp?.cast?.on;
   let countVal = Math.max(1, sp?.count || 1); // how many rays/missiles to roll for (fewer when they go at different targets)
   const wd = !sp && p0.weaponDamage; // a weapon's damage roll: critical hit switch and the damage modifiers
-  let dmods = [], useCrit = !!wd?.startCrit;
+  let dmods = [], useCrit = !!wd?.startCrit; // the "Critical hit" tick: starts off in every window, so a crit never carries over to the next roll
+  // The multiplier when this roll can be a critical hit, else 0: the weapon's own, ×2 for spell damage after an attack roll, or the companion attack's.
+  const critMult = () => (wd ? wd.crit?.mult || 0 : sp ? (sp.choices[pick].crit ? 2 : 0) : p0.critMult || 0);
+  const critTip = () => wd ? 'A confirmed critical hit: rolls the weapon’s multiplied damage. Precision damage (sneak attack), Vital Strike’s extra dice and extra dice from enchantments are added once; bursts add their own.'
+    : sp ? 'A confirmed critical hit with the spell’s attack roll: its damage is doubled' + (sp.count > 1 ? '. With several rays, roll the ones that crit on their own: lower the count' : '')
+      : 'A confirmed critical hit: the dice and the bonus are multiplied. Extra effects (poison, trip, grab) are not.';
   const damageRoll = () => {
     const base = useCrit && wd.crit ? wd.crit : wd.normal, mult = useCrit && wd.crit ? wd.crit.mult : 1;
     return { ...p0, expr: addDamageMods(base.expr, dmods, wd.base, mult), label: base.label + (dmods.length ? ' ' + damageLabel(dmods, mult) : '') };
@@ -256,9 +262,11 @@ function rollWindow(p0, attack0, sp = null) {
   const dmgNow = () => dmods.length ? rwRow('Now', '<span class="rw-now">' + esc(dmods.map(m => (m.dice ? '+' + m.dice : m.extraBase ? 'weapon dice ×' + (m.extraBase * (m.crit && useCrit && wd.crit ? wd.crit.mult : 1) + 1) : bonusText(m.n * (m.crit && useCrit && wd.crit ? wd.crit.mult : 1))) + ' ' + m.label).join(', ')) + (useCrit && wd.crit && dmods.some(m => m.crit) ? ' (multiplied by the critical hit)' : '') + '</span>') : '';
   const cur = () => {
     if (wd) return { p: damageRoll(), attack: false };
-    if (!sp) return { p: p0, attack: attack0 };
+    const m = useCrit ? critMult() : 0;
+    if (!sp) return { p: m ? { ...p0, expr: multiplyDice(p0.expr, m), label: `${p0.label} (critical hit ×${m})` } : p0, attack: attack0 };
     const ch = sp.choices[pick];
-    const p = ch.dice ? { expr: diceVal.trim() || '0', label: ch.label2 } : ch.p;
+    // A typed expression that cannot be multiplied (go() refuses to roll it) is shown as it is
+    const p = ch.dice ? { expr: (m && multiplyDice(diceVal, m)) || diceVal.trim() || '0', label: ch.label2 + (m ? ` (critical hit ×${m})` : '') } : ch.p;
     // Several rays or missiles: one roll each (an attack and a damage roll per ray), labelled "ray 1", "ray 2"...
     const many = ch.multi && countVal > 1 ? { items: Array.from({ length: countVal }, (_, k) => ({ ...p, label: `${p.label} (${sp.noun || 'roll'} ${k + 1})` })), parts: p.parts } : p;
     return { p: many, attack: !ch.dice && ch.attack, ch };
@@ -281,9 +289,9 @@ function rollWindow(p0, attack0, sp = null) {
       }).join('') +
         (ch.dice ? rwRow('Dice', '<input id="spell-dice" class="w12" value="' + esc(diceVal) + '" placeholder="e.g. 5d6" autocomplete="off" aria-label="Spell dice">') : '') +
         (ch.multi && sp.noun ? rwRow(esc(sp.noun === 'shuriken' ? 'Shuriken' : sp.noun[0].toUpperCase() + sp.noun.slice(1) + 's'), '<input id="spell-count" class="w3" type="number" min="1" max="' + sp.count + '" value="' + countVal + '" aria-label="How many" title="One roll for each. Lower it when some go at another target"> <span class="small muted">of ' + sp.count + '</span>') : '') : '';
-      const dmgRows = wd ? (wd.crit ? rwRow('Hit', '<button class="rchip ' + (useCrit ? '' : 'on') + '" data-dmg-crit="0">Normal hit</button><button class="rchip ' + (useCrit ? 'on' : '') + '" data-dmg-crit="1" title="Rolls the multiplied damage; extra dice from enchantments are added once">Critical hit</button>') : '')
-        + (wd.presets.length ? rwRow('Extra', wd.presets.map(dchip).join(''), 'plus') : '') : '';
-      const opts = (d20 ? keepToggle() : '') +
+      const dmgRows = wd && wd.presets.length ? rwRow('Extra', wd.presets.map(dchip).join(''), 'plus') : '';
+      const opts = (critMult() ? toggle('roll-crit', useCrit, 'Critical hit ×' + critMult(), '', critTip()) : '') +
+        (d20 ? keepToggle() : '') +
         (sp?.live ? toggle('sp-live', sp.live.on, 'In play', '', 'Already cast and still going, like Flaming Sphere: rolling uses no slot. Rest clears it.') : '') +
         (sp?.cast && !sp.live?.on ? toggle('sp-cast', castOn, /^Cast it: /.test(sp.cast.label) ? 'Cast it' : esc(sp.cast.label),
           sp.cast.left <= 0 ? 'none left' : sp.cast.recent ? 'counted already' : sp.cast.left === Infinity ? '' : sp.cast.left + ' left',
@@ -312,6 +320,7 @@ function rollWindow(p0, attack0, sp = null) {
     const go = async () => {
       const { p, ch } = cur();
       if (ch?.dice && !diceVal.trim()) return toast('Type the dice first, such as 5d6', 'err');
+      if (ch?.dice && useCrit && critMult() && !multiplyDice(diceVal, 2)) return toast('Only plain dice can be doubled for a critical hit, such as 5d6+3', 'err');
       went = true; close(); syncBar();
       if (await doRoll(p) && sp?.cast && castOn && !sp.live?.on && sp.cast.left > 0) sp.cast.spend(); // only a roll that was made or sent counts as casting
     };
@@ -326,8 +335,7 @@ function rollWindow(p0, attack0, sp = null) {
       const pr = e.target.closest('[data-mod-preset]'), md = e.target.closest('[data-win-mode]'), sk = e.target.closest('[data-sp-pick]');
       if (e.target.closest('[data-win-go]')) return go();
       if (sk) { pick = +sk.dataset.spPick; return draw(); }
-      const dc = e.target.closest('[data-dmg-crit]'), dp = e.target.closest('[data-dmg-preset]');
-      if (dc) { useCrit = dc.dataset.dmgCrit === '1'; return draw(); }
+      const dp = e.target.closest('[data-dmg-preset]');
       if (dp) {
         const m = wd.presets[+dp.dataset.dmgPreset], had = dmods.some(x => x.label === m.label && x.n === m.n && x.dice === m.dice && x.extraBase === m.extraBase);
         dmods = dmods.filter(x => !(x.label === m.label && x.group === m.group) && !(m.group && x.group === m.group));
@@ -351,6 +359,7 @@ function rollWindow(p0, attack0, sp = null) {
     };
     body.onchange = e => {
       if (e.target.id === 'mod-keep') keepMods = e.target.checked;
+      else if (e.target.id === 'roll-crit') { useCrit = e.target.checked; draw(); }
       else if (e.target.id === 'sp-cast') castOn = e.target.checked;
       else if (e.target.id === 'sp-live') { sp.live.set(e.target.checked); draw(); } // the side panel's tick too; Cast it hides while it is in play
     };
@@ -560,9 +569,12 @@ function openSpellRoll({ name, entry, known, cl, conc = 0, dc, level, path = '',
     // A cure spell used on an undead creature: a melee touch attack (when its range is touch), then its healing dice as damage (Will half).
     ...(info.undead?.touch && info.attack !== 'melee' ? [{ group: 'Hit', label: 'To hit: melee touch vs undead ' + (bonusText(d.melee) || '+0'), tip: 'Roll d20 melee touch attack against an undead creature', kind: 'melee', attack: true, undead: true,
       p: { expr: 'd20' + bonusText(d.melee), label: name + ' melee touch attack (undead)', parts: d.bd?.melee } }] : []),
-    { group: what === 'healing' ? 'Healing' : 'Damage', label: what ? (what === 'healing' ? 'Healing' : 'Damage') + (info.dice ? ' ' + info.dice : '') : 'Roll dice', dice: true, multi: true, label2: what ? `${name} ${what}` : name, tip: 'Roll the dice of the spell (edit them first if the guess is wrong)' },
-    ...(info.undead ? [{ group: 'Damage', label: 'Damage to undead' + (info.dice ? ' ' + info.dice : ''), dice: true, label2: `${name} damage to undead`, tip: 'Undead take the healing as damage (Will half' + (info.sr ? ', spell resistance applies' : '') + ')' }] : []),
+    { group: what === 'healing' ? 'Healing' : 'Damage', label: what ? (what === 'healing' ? 'Healing' : 'Damage') + (info.dice ? ' ' + info.dice : '') : 'Roll dice', dice: true, multi: true, label2: what ? `${name} ${what}` : name, tip: 'Roll the dice of the spell (edit them first if the guess is wrong)', crit: what === 'damage' || !known },
+    ...(info.undead ? [{ group: 'Damage', label: 'Damage to undead' + (info.dice ? ' ' + info.dice : ''), dice: true, label2: `${name} damage to undead`, tip: 'Undead take the healing as damage (Will half' + (info.sr ? ', spell resistance applies' : '') + ')', crit: true }] : []),
   ];
+  // Spell damage can be a critical hit (doubled) only when the spell is aimed with an attack roll: a ray, a touch or a weapon that delivers it.
+  // Only damage: dice for anything else (Ray of Enfeeblement's Strength penalty) are not multiplied. Custom spells have no data, so they get the tick.
+  if (!choices.some(ch => ch.attack)) for (const ch of choices) ch.crit = false;
   const first = choices.findIndex(ch => ch.attack && !ch.undead), dmg = choices.findIndex(ch => ch.dice);
   const active = !!live?.on;
   if (active) facts.unshift('In play: rolling uses no slot');
