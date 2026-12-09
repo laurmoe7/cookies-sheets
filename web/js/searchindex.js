@@ -33,7 +33,7 @@ export function buildIndex(c, classesByName = {}) {
     const page = String(p.name || '').trim() || `Page ${i + 1}`;
     const from = out.length;
     if (p.text) add('Custom page', page, 'custom', p.text);
-    for (const e of p.entries || []) add(page, e.name, 'custom', [e.tag, e.notes].filter(Boolean).join(' '));
+    for (const e of p.entries || []) add(page, e.name, 'custom', [e.tag, e.value, e.notes].filter(Boolean).join(' '));
     for (const x of p.stats || []) add(page, x.name, 'custom');
     for (const x of out.slice(from)) x.page = i; // which page of the Custom tab to open
   });

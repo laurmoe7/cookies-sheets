@@ -1,9 +1,11 @@
 // The player's own pages (the sheet's Custom tab), for a campaign's house rules and homebrew: mythic powers, sanity, boons, hero points.
 // Pure, no DOM; the tab is views/custompages.js. Saved in `c.customPages`:
-//   [{name, text, stats: [{name, cur, max, rest}], entries: [{name, tag, notes, roll, perDay, used}]}]
+//   [{name, text, stats: [{name, cur, max, rest}], entries: [{kind, name, tag, notes, roll, perDay, used, rest, qty, weight, value, level}]}]
 // `text` is the page's free notes. A stat is an attribute as on a Roll20 sheet: a named number, with a maximum when `max` is not ''
-// (`rest`: a night's rest fills it back up). An entry is one ability, boon or rule; `tag` is a short label of the player's own ("Mythic",
-// "Swift action"), `perDay` its uses a day ('' or 0 = not counted) and `used` how many are spent since the last rest.
+// (`rest`: a night's rest fills it back up). An entry is one box; its `kind` (KINDS: ability, item, spell, feat, note) says which fields
+// it shows. `tag` is a short label of the player's own ("Mythic", "Swift action", a spell's school, an item's slot), `perDay` its uses
+// or charges ('' or 0 = not counted), `used` how many are spent, and `rest` whether a night's rest gives them back (an item's charges
+// do not, unless ticked). Items also have `qty`, `weight` (each, in lb) and `value` (text); spells a `level`.
 // `roll` is its dice, one or more formulas apart by ';': "Attack: 1d20+@{str}+@{Tier}; Damage: 2d6+@{level}/2". @{name} is an attribute
 // of any page (@{name|max} its maximum) or a number of the sheet (rollVars), as in a Roll20 macro; arithmetic() does the sums.
 
@@ -13,7 +15,21 @@ const num = v => parseFloat(v) || 0;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export const blankPage = (name = '') => ({ name, text: '', stats: [], entries: [] });
-export const blankEntry = () => ({ name: '', tag: '', notes: '', roll: '', perDay: '', used: 0 });
+/** The kinds of box a page can hold, in the order their sections are shown. `counted`: what its uses are called; `item` and `level`: the extra fields. */
+export const KINDS = [
+  { key: 'ability', name: 'Ability', plural: 'Abilities', tag: 'Label', counted: 'Uses', hint: 'What it does' },
+  { key: 'item', name: 'Item', plural: 'Items', tag: 'Slot or type', counted: 'Charges', item: true, hint: 'What it is and what it does' },
+  { key: 'spell', name: 'Spell', plural: 'Spells', tag: 'School', counted: 'Uses', level: true, hint: 'Casting time, range, duration, what it does' },
+  { key: 'feat', name: 'Feat or trait', plural: 'Feats & traits', tag: 'Type', counted: 'Uses', hint: 'Its benefit' },
+  { key: 'note', name: 'Note', plural: 'Notes & rules', plain: true, hint: 'A house rule, a reminder, anything' },
+];
+/** The kind of an entry; one saved before kinds existed, or with a kind this build does not know, is an ability. */
+export const kindOf = e => KINDS.find(k => k.key === e?.kind) || KINDS[0];
+
+export const blankEntry = (kind = 'ability') => ({ kind: kindOf({ kind }).key, name: '', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: kind !== 'item', qty: 1, weight: '', value: '', level: '' });
+
+/** What a page's items weigh together, in lb: each one's weight times how many there are. */
+export const itemsWeight = p => Math.round((p?.entries || []).filter(e => kindOf(e).item).reduce((t, e) => t + num(e.weight) * Math.max(0, num(e.qty)), 0) * 100) / 100;
 export const blankStat = () => ({ name: '', cur: 0, max: '', rest: false });
 
 /** The uses a day an entry has; 0 = it is not counted. */
@@ -36,7 +52,7 @@ export function normalizePages(c) {
   c.customPages = (Array.isArray(c.customPages) ? c.customPages : []).filter(isObj);
   for (const p of c.customPages) {
     p.name = String(p.name ?? ''); p.text = String(p.text ?? '');
-    p.entries = (Array.isArray(p.entries) ? p.entries : []).filter(isObj).map(e => ({ ...blankEntry(), ...e }));
+    p.entries = (Array.isArray(p.entries) ? p.entries : []).filter(isObj).map(e => ({ ...blankEntry(e.kind), ...e, kind: kindOf(e).key }));
     p.stats = (Array.isArray(p.stats) ? p.stats : []).filter(isObj).map(x => ({ ...blankStat(), ...x }));
   }
   return c.customPages;
@@ -46,7 +62,7 @@ export function normalizePages(c) {
 export function restCustomPages(c) {
   let n = 0;
   for (const p of c.customPages || []) {
-    for (const e of p.entries || []) if (num(e.used)) { e.used = 0; n++; }
+    for (const e of p.entries || []) if (e.rest !== false && num(e.used)) { e.used = 0; n++; }
     for (const x of p.stats || []) if (x.rest && hasMax(x) && num(x.cur) !== num(x.max)) { x.cur = num(x.max); n++; }
   }
   return n;

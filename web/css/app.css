@@ -607,6 +607,9 @@ td .tf.ml:not(.editing) { display: -webkit-box; }
 .cp-entry .cp-name { font-weight: 600; } .cp-entry .cp-tag { width: 110px; }
 .cp-entry .cp-uses { margin: 0; min-height: 28px; } .cp-entry .cp-uses label { display: inline-flex; gap: 6px; align-items: center; }
 .custom-tab .note-grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.cp-add { margin: 14px 0 0; } .cp-kind { font-size: .85em; max-width: 96px; } .cp-weight { font-weight: 400; margin-left: 6px; }
+.cp-item { margin: 0; gap: 6px 12px; } .cp-item label { display: inline-flex; gap: 6px; align-items: center; } .cp-item .cp-value { width: 90px; }
+.cp-entry.cp-item { border-left-color: var(--accent); } .cp-entry.cp-spell { border-left-color: #6d7fc4; } .cp-entry.cp-feat { border-left-color: var(--good); } .cp-entry.cp-note { border-left-style: dashed; }
 .cp-entry .cp-rolls { margin: 0; gap: 6px; } .cp-entry .cp-roll { font-size: .92em; }
 .cp-stats { display: grid; grid-template-columns: minmax(140px, 260px) auto auto auto auto auto auto; gap: 6px 8px; align-items: center; justify-content: start; }
 .cp-stat { display: contents; } .cp-stat .cp-stat-name { font-weight: 600; width: 100%; }

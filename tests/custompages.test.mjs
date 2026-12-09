@@ -1,7 +1,7 @@
 // The player's own pages (Custom tab): uses a day, rest, old or damaged saves, and the sheet search.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
+import { KINDS, kindOf, itemsWeight, blankPage, blankEntry, blankStat, usesMax, usesLeft, spendUse, pageName, restCustomPages, hasMax, stepStat, rollVars, parseRolls, arithmetic } from '../web/js/custompages.js';
 import { newCharacter, migrate } from '../web/js/model.js';
 import { fullRest } from '../web/js/rest.js';
 import { buildIndex, searchIndex } from '../web/js/searchindex.js';
@@ -50,7 +50,7 @@ test('old saves get an empty list, and a damaged page still opens', () => {
   migrate(bad);
   assert.deepEqual(bad.customPages, [
     { name: 'Sanity', text: '', entries: [], stats: [] },
-    { name: '5', text: '', entries: [{ name: 'Dread', tag: '', notes: '', roll: '', perDay: '', used: 0 }], stats: [] },
+    { name: '5', text: '', entries: [{ kind: 'ability', name: 'Dread', tag: '', notes: '', roll: '', perDay: '', used: 0, rest: true, qty: 1, weight: '', value: '', level: '' }], stats: [] },
   ]);
 });
 
@@ -137,4 +137,32 @@ test('formulas can name saves, AC, skills and the other sheet numbers', () => {
   assert.deepEqual([v.fort, v.ref, v.will, v.ac, v.touch, v.flat, v.init, v.cmb, v.cmd, v.hp, v.speed, v.stealth, v['knowledge (arcana)'], v['str score']],
     [7, 3, 5, 19, 11, 18, 2, 10, 21, 67, 30, 12, 6, 18]);
   assert.deepEqual(parseRolls('Sneak: 1d20+@{Stealth}+@{Knowledge (Arcana)}', v), [{ label: 'Sneak', expr: '1d20+18' }], '12 + 6');
+});
+
+test('boxes have a kind; one saved before kinds, or with an unknown kind, is an ability', () => {
+  assert.deepEqual(KINDS.map(k => k.key), ['ability', 'item', 'spell', 'feat', 'note']);
+  assert.equal(kindOf({ name: 'old' }).key, 'ability');
+  assert.equal(kindOf({ kind: 'vehicle' }).key, 'ability');
+  assert.equal(blankEntry('vehicle').kind, 'ability');
+  const c = newCharacter();
+  c.customPages = [{ name: 'Gear', entries: [{ name: 'old' }, { kind: 'item', name: 'Rod' }, { kind: 'vehicle', name: 'Cart' }] }];
+  migrate(c);
+  assert.deepEqual(c.customPages[0].entries.map(e => [e.kind, e.rest, e.qty]), [['ability', true, 1], ['item', false, 1], ['ability', true, 1]]);
+});
+
+test('an item\'s charges stay spent over a rest unless they are per day', () => {
+  const c = newCharacter();
+  c.customPages = [{ ...blankPage('Relics'), entries: [
+    { ...blankEntry('item'), name: 'Wand of sparks', perDay: 50, used: 12 },
+    { ...blankEntry('item'), name: 'Sun amulet', perDay: 3, used: 3, rest: true },
+    { ...blankEntry('spell'), name: 'Star Bolt', perDay: 2, used: 1 }] }];
+  assert.equal(restCustomPages(c), 2, 'the amulet (ticked a day) and the spell; not the wand');
+  assert.deepEqual(c.customPages[0].entries.map(e => e.used), [12, 0, 0]);
+});
+
+test('a page\'s items weigh their weight times how many there are', () => {
+  const p = { ...blankPage('Relics'), entries: [
+    { ...blankEntry('item'), qty: 3, weight: 0.5 }, { ...blankEntry('item'), qty: 1, weight: 4 }, { ...blankEntry('item'), qty: 2, weight: '' },
+    { ...blankEntry('ability'), qty: 1, weight: 100 }] };
+  assert.equal(itemsWeight(p), 5.5, '3 x 0.5 + 1 x 4; no weight counts as 0, and an ability is not an item');
 });
