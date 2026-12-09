@@ -151,19 +151,37 @@ class Drawbacks(unittest.TestCase):
         self.assertEqual((entries[1]['sub'], entries[1]['name'], entries[1]['source'], entries[1]['html']), ('Drawback', 'Anxious', 'Q', '<p>B.</p>'))
 
 
-    def test_typed_in_spells(self):
+    def test_aon_spell_page(self):
         import json
-        from build_data import merge_extra_spells
-        import extra_spells
-        names = [r['name'] for r in extra_spells.SPELLS]
-        self.assertEqual(len(names), len(set(names)), 'no name twice')
-        entries = [dict(cat='Spell', sub='x', name='Life Shield', source='x', html='', meta='{}')]
-        self.assertEqual(merge_extra_spells(entries), len(names) - 1, 'a spell already there is skipped')
+        from aon_spells import norm, parse_spell
+        from build_data import merge_aon_spells
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'aon', 'sphere_of_warding.html'), encoding='utf-8') as f:
+            row = parse_spell('Sphere of Warding', f.read())
+        self.assertEqual((row['school'], row['spell_level'], row['components'], row['range']),
+                         ('abjuration', 'cleric 5, inquisitor 4, oracle 5, warpriest 5, witch 5', 'V, S, DF', 'touch'))
+        self.assertEqual((row['effect'], row['targets'], row['duration'], row['saving_throw'], row['spell_resistence']),
+                         ('10-ft.-radius sphere emanating from point touched', '', '1 hour/level', 'Will negates (see text)', 'yes'))
+        self.assertEqual(row['source'], "Undead Slayer's Handbook", 'the page number is dropped')
+        self.assertEqual(row['description_formated'].count('<p>'), 2, 'one paragraph per <br /><br />')
+        self.assertIn('<i>wall of force</i>', row['description_formated'], 'italics stay, links go')
+        self.assertNotIn('<a', row['description_formated'])
+        self.assertEqual(norm('Summon Monster 3'), norm('Summon Monster III'), 'AoN numbers some spells with digits')
+        from aon_spells import list_summaries
+        page = '<b><a href="SpellDisplay.aspx?ItemName=Life Shield"><img src="x"> Life Shield</a></b>: Ward yourself.<br /></span>'
+        self.assertEqual(list_summaries(page), {'Life Shield': 'Ward yourself.'})
+        from build_data import parse_level_text, spell_entry, split_restriction
+        self.assertEqual(split_restriction('cleric 1, warpriest 1 (Abadar)'), ('cleric 1, warpriest 1', 'Abadar'))
+        self.assertEqual(split_restriction('summoner (unchained) 2'), ('summoner (unchained) 2', ''), 'a class name in brackets is not a restriction')
+        self.assertEqual(parse_level_text('cleric 1, warpriest 1 (Abadar)'), {'Cleric': 1, 'Warpriest': 1}, 'the last class is kept')
+        e = spell_entry(dict(row, spell_level='cleric 1 (Abadar)', short_description='Force the truth.'))
+        self.assertEqual(e['summary'], 'Force the truth. Only for Abadar.')
+
+        entries = [dict(cat='Spell', sub='x', name='Sphere of Warding', source='x', html='', meta='{}')]
+        self.assertEqual(merge_aon_spells(entries, [row]), 0, 'a spell already there is skipped')
         entries = []
-        merge_extra_spells(entries)
-        life = next(e for e in entries if e['name'] == 'Life Shield')
-        self.assertEqual(json.loads(life['meta'])['levels']['Paladin'], 2, 'Life Shield is on the paladin list at 2nd level')
-        self.assertEqual(life['late'], 2, 'ids after every other entry, so no id moves')
+        self.assertEqual(merge_aon_spells(entries, [dict(row, name='Other'), row]), 2)
+        self.assertEqual(json.loads(entries[1]['meta'])['levels']['Inquisitor'], 4)
+        self.assertEqual([(e['late'], e['order']) for e in entries], [(2, 0), (2, 1)], 'ids after every other entry, in file order')
 
 
 class GrantedSpells(unittest.TestCase):

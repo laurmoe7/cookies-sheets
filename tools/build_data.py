@@ -22,7 +22,6 @@ import equipment
 import extra_classes
 import extra_drawbacks
 import extra_entries
-import extra_spells
 import racetraits
 import fcb
 import grants
@@ -238,11 +237,20 @@ def class_name_variants(name):
     return out
 
 
+def split_restriction(level_text):
+    """'cleric 1, warpriest 1 (Abadar)' -> ('cleric 1, warpriest 1', 'Abadar'): AoN marks a spell only a god's worshipers, or
+    one race or culture, may learn with a parenthesis at the end of its level line. Pure (tested)."""
+    m = re.match(r'^(.*\d)\s*\(([^)]*)\)\s*$', level_text or '', re.S)
+    return (m.group(1), m.group(2).strip()) if m else (level_text or '', '')
+
+
 def parse_level_text(text):
-    """'Sorcerer: 3; Wizard: 3' or 'sorcerer/wizard 3, magus 3' -> {Class: level}"""
+    """'Sorcerer: 3; Wizard: 3' or 'sorcerer/wizard 3, magus 3' -> {Class: level}. A trailing restriction, as in
+    'cleric 1, warpriest 1 (Abadar)', is not part of the last class. Pure (tested)."""
     levels = {}
     if not text:
         return levels
+    text, _ = split_restriction(text)
     for chunk in re.split(r'[;,]', text):
         m = re.match(r'\s*(.+?)[:\s]+(\d)\s*$', chunk)
         if not m:
@@ -474,7 +482,7 @@ def merge_tsv_spells(entries):
 
 
 def spell_entry(r):
-    """A Spell entry from a row with the spreadsheet's column names (spells.tsv or tools/extra_spells.py). Pure (tested)."""
+    """A Spell entry from a row with the spreadsheet's column names (spells.tsv or data/aon_spells.json). Pure (tested)."""
     school = r['school'] + (f' ({r["subschool"]})' if r['subschool'] else '') + \
         (f' [{r["descriptor"]}]' if r['descriptor'] else '')
     rows = [('School', school), ('Level', r['spell_level']), ('Casting Time', r['casting_time']),
@@ -486,16 +494,24 @@ def spell_entry(r):
     meta = dict(school=r['school'], subschool=r['subschool'], descriptor=r['descriptor'], levels=parse_level_text(r['spell_level']),
                 casting_time=r['casting_time'], components=r['components'], range=r['range'],
                 duration=r['duration'], save=r['saving_throw'], sr=r['spell_resistence'])
+    summary = (r.get('short_description') or '').strip()
+    restricted = split_restriction(r['spell_level'])[1]
+    if restricted:
+        summary = (summary + ' ' if summary else '') + f'Only for {restricted}.'
     return dict(cat='Spell', sub=r['school'], name=r['name'], source=r['source'],
-                summary=(r.get('short_description') or '').strip(), html=stat + body,
+                summary=summary, html=stat + body,
                 meta=json.dumps(meta), text=clean(body))
 
 
-def merge_extra_spells(entries, extra=None):
-    """Hand-typed spells (tools/extra_spells.py), after every other entry and in list order, so no other id moves; names already there are skipped."""
+def merge_aon_spells(entries, rows=None):
+    """Spells the books and the spreadsheet lack, from tools/aon_spells.py (data/aon_spells.json). They take the ids after every
+    other entry, in the file's order (new ones are appended), so no saved id moves; names already there are skipped."""
+    if rows is None:
+        path = os.path.join(ROOT, 'data', 'aon_spells.json')
+        rows = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else []
     have = {norm(e['name']) for e in entries if e['cat'] == 'Spell'}
     added = 0
-    for i, r in enumerate(extra_spells.SPELLS if extra is None else extra):
+    for i, r in enumerate(rows):
         if norm(r['name']) in have:
             continue
         entries.append(dict(spell_entry(r), late=2, order=i))
@@ -728,7 +744,7 @@ def write_db(entries):
     ''')
     # Characters save entry ids, so entries added later (`late`) get the ids after all the others: adding one
     # must not move the id of anything that was already there.
-    # Hand-typed spells (late=2) come after even those, in the order of their list, so a new one is always the last id.
+    # Archives of Nethys spells (late=2) come after even those, in the order of their file, so a new one is always the last id.
     entries.sort(key=lambda e: (int(e.get('late') or 0), e.get('order', 0), e['cat'], e['name'].lower()))
     for i, e in enumerate(entries, 1):
         db.execute('insert into entries values (?,?,?,?,?,?,?,?)',
@@ -766,7 +782,7 @@ def main():
     print('added', merge_aon_archetypes(entries), 'archetypes from Archives of Nethys')
     print('added', merge_aon_race_traits(entries), 'standard racial traits from Archives of Nethys')
     print('added', merge_extra_entries(entries), 'hand-typed entries')
-    print('added', merge_extra_spells(entries), 'hand-typed spells')
+    print('added', merge_aon_spells(entries), 'spells from Archives of Nethys')
     print('drawbacks tagged:', tag_drawbacks(entries))
     print('alternate racial traits tagged:', tag_racial_traits(entries))
     gear_list = equipment.build(books)

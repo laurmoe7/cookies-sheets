@@ -12,6 +12,9 @@ data/pf1e.db.new
 # Raw source data (~65 MB, downloaded from public repos; see CLAUDE.md "Data pipeline")
 tools/sources/psrd/
 tools/sources/spells.tsv
+# Cached Archives of Nethys spell pages (about 25 MB; tools/aon_spells.py refetches what is missing, its result is data/aon_spells.json)
+tools/sources/aon/spells/
+tools/sources/aon/list_spells_all.html
 
 # Machine-specific shortcut (recreate with tools/make_shortcut.ps1)
 *.lnk

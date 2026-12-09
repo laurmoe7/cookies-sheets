@@ -8,9 +8,9 @@
 
 - `psrd/*.db`: 19 book databases from https://github.com/devonjones/PSRD-Data, covering the Core Rulebook through the Advanced Class Guide (2015).
 - `spells.tsv`: the community spell spreadsheet from https://github.com/sturlabragason/pathfinder_spells. It adds about 700 later-book spells.
-- `aon/`: cached Archives of Nethys pages. `tools/aon_archetypes.py` (Ninja, Samurai and Antipaladin archetypes) and `tools/aon_races.py` (the non-core races' standard racial traits) fetch only what is not cached, then write `data/aon_archetypes.json` and `data/aon_race_traits.json` (committed), which `build_data.py` merges.
+- `aon/`: cached Archives of Nethys pages. `tools/aon_archetypes.py` (Ninja, Samurai and Antipaladin archetypes) and `tools/aon_races.py` (the non-core races' standard racial traits) fetch only what is not cached, then write `data/aon_archetypes.json` and `data/aon_race_traits.json` (committed), which `build_data.py` merges. `tools/aon_spells.py` does the same for every spell on AoN that the books and the spreadsheet lack (`data/aon_spells.json`); those spells take the last entry ids in the file's order and new ones are appended, so saved spell ids never move.
 
-Hand-typed entries are in `tools/extra_entries.py` and `tools/extra_drawbacks.py`. Spells that neither source has (later Player Companions) are typed into `tools/extra_spells.py` in the spreadsheet's columns; they take the last ids in list order, so add new ones at the end.
+Hand-typed entries are in `tools/extra_entries.py` and `tools/extra_drawbacks.py`.
 
 ## Output
 
