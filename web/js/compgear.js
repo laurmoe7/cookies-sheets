@@ -62,7 +62,7 @@ export function companionGear(comp) {
     const cat = fx.lighter ? LIGHTER[b.category] || b.category : b.category;
     barding = {
       name: b.name || 'Barding', ac, maxDex, acp: -Math.max(0, Math.abs(num(b.acp)) + fx.acpDelta) || 0, // the check penalty as calc.js works it out for the character's own armor
-      slows: cat === 'medium' || cat === 'heavy',
+      category: cat, slows: cat === 'medium' || cat === 'heavy',
       weight: Math.round(num(b.weight) * fx.weightMult * 10) / 10, fx,
     };
   }

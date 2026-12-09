@@ -4,6 +4,7 @@ import { mod, num, sign } from './calc.js';
 import { SIZES, SKILLS } from './data.js';
 import { companionGear, reducedSpeed } from './compgear.js';
 import { stepDice, featsForAttack, attackIs } from './featchoice.js';
+import { companionArchetype, addLandSpeed, addMove } from './comparchetypes.js';
 
 export const ANIMAL_SKILLS = ['Acrobatics', 'Climb', 'Escape Artist', 'Fly', 'Intimidate', 'Perception', 'Stealth', 'Survival', 'Swim'];
 export const EIDOLON_SKILLS = ['Bluff', 'Craft', 'Knowledge (planes)', 'Perception', 'Sense Motive', 'Stealth'];
@@ -177,6 +178,12 @@ function finish(out, comp) {
   out.sizeMods = sz;
   const dodge = hasFeat(comp, 'Dodge') ? 1 : 0;
   const bard = gear.barding;
+  if (bard && out.bardingTraining) { // the charger archetype: lighter penalties, and medium (later heavy) barding does not slow it
+    const t = out.bardingTraining;
+    bard.acp = Math.min(0, bard.acp + t.steps) || 0;
+    if (bard.maxDex != null) bard.maxDex += t.steps;
+    if (bard.category === 'medium' || t.heavy) bard.slows = false;
+  }
   const dexAc = bard?.maxDex != null ? Math.min(M('dex'), bard.maxDex) : M('dex'); // barding's max Dex bonus
   out.ac = { total: 10 + out.natural + dexAc + sz.ac + dodge + num(comp.acMisc) + gear.stat('ac'), touch: 10 + dexAc + sz.ac + dodge + gear.touchAc(),
     flat: 10 + out.natural + Math.min(0, dexAc) + sz.ac + num(comp.acMisc) + gear.flatAc(), natural: out.natural, gear: gear.stat('ac'), dexCapped: dexAc < M('dex') };
@@ -185,25 +192,28 @@ function finish(out, comp) {
   if (gear.stat('speed')) out.speed = String(out.speed || '').replace(/^(\d+)/, n => String(+n + gear.stat('speed')));
   const gearNotes = bard ? [...bard.fx.dr.map(x => `DR ${x}`), bard.fx.fort ? `fortification ${bard.fx.fort}%` : '', bard.fx.sr ? `SR ${bard.fx.sr}` : '', ...bard.fx.resist.map(r => `resist ${r.type} ${r.n}`)].filter(Boolean) : [];
   if (gearNotes.length) out.qualities = [out.qualities, ...gearNotes.map(x => x + ' (barding)')].filter(Boolean).join(', ');
-  const conHp = out.abilities.con == null ? 0 : M('con') * out.hd;
+  const hpAb = out.hpAbility || 'con', hpAbName = hpAb[0].toUpperCase() + hpAb.slice(1); // an undead companion's Charisma stands in for Constitution
+  const conHp = out.abilities[hpAb] == null ? 0 : M(hpAb) * out.hd;
+  out.hpBonus = conHp;
   const toughness = hasFeat(comp, 'Toughness') ? Math.max(3, out.hd) : 0;
   out.hp = out.hpFixed != null ? Math.max(1, out.hpFixed + num(comp.hpMisc))
     : Math.max(1, Math.floor(out.hd * out.hdAvg) + conHp + toughness + num(comp.hpMisc) + gear.stat('hp'));
   const baseSaves = { ...out.saves };
-  out.saves.fort += M('con') + (hasFeat(comp, 'Great Fortitude') ? 2 : 0) + gear.stat('saves', 'fort');
+  out.saves.fort += M(hpAb) + (hasFeat(comp, 'Great Fortitude') ? 2 : 0) + gear.stat('saves', 'fort');
   out.saves.ref += M('dex') + (hasFeat(comp, 'Lightning Reflexes') ? 2 : 0) + gear.stat('saves', 'ref');
   out.saves.will += M('wis') + (hasFeat(comp, 'Iron Will') ? 2 : 0) + gear.stat('saves', 'will');
-  out.init = M('dex') + (hasFeat(comp, 'Improved Initiative') ? 4 : 0) + gear.stat('init');
+  const extra = out.extra || {}, sumParts = l => (l || []).reduce((n, x) => n + x.value, 0); // an archetype's own bonuses, as parts
+  out.init = M('dex') + (hasFeat(comp, 'Improved Initiative') ? 4 : 0) + gear.stat('init') + sumParts(extra.init);
   const P = (...xs) => xs.filter(p => p.value);
   out.bd = {
-    fort: P({ label: 'Base save', value: baseSaves.fort }, { label: 'Con modifier', value: M('con') }, { label: 'Great Fortitude', value: hasFeat(comp, 'Great Fortitude') ? 2 : 0 }, { label: 'Gear', value: gear.stat('saves', 'fort') }),
+    fort: P({ label: 'Base save', value: baseSaves.fort }, { label: `${hpAbName} modifier`, value: M(hpAb) }, { label: 'Great Fortitude', value: hasFeat(comp, 'Great Fortitude') ? 2 : 0 }, { label: 'Gear', value: gear.stat('saves', 'fort') }),
     ref: P({ label: 'Base save', value: baseSaves.ref }, { label: 'Dex modifier', value: M('dex') }, { label: 'Lightning Reflexes', value: hasFeat(comp, 'Lightning Reflexes') ? 2 : 0 }, { label: 'Gear', value: gear.stat('saves', 'ref') }),
     will: P({ label: 'Base save', value: baseSaves.will }, { label: 'Wis modifier', value: M('wis') }, { label: 'Iron Will', value: hasFeat(comp, 'Iron Will') ? 2 : 0 }, { label: 'Gear', value: gear.stat('saves', 'will') }),
-    init: P({ label: 'Dex modifier', value: M('dex') }, { label: 'Improved Initiative', value: hasFeat(comp, 'Improved Initiative') ? 4 : 0 }, { label: 'Gear', value: gear.stat('init') }),
+    init: P({ label: 'Dex modifier', value: M('dex') }, { label: 'Improved Initiative', value: hasFeat(comp, 'Improved Initiative') ? 4 : 0 }, { label: 'Gear', value: gear.stat('init') }, ...(extra.init || [])),
     cmb: P({ label: 'Base attack bonus', value: out.bab }, { label: 'Str modifier', value: M('str') }, { label: `Size (${out.size}, maneuvers)`, value: sz.cmb }),
   };
   out.cmb = out.bab + M('str') + sz.cmb + gear.stat('cmb');
-  out.cmd = 10 + out.bab + M('str') + M('dex') + sz.cmb + dodge + gear.stat('cmd');
+  out.cmd = 10 + out.bab + M('str') + M('dex') + sz.cmb + dodge + gear.stat('cmd') + sumParts(extra.cmd);
   // Natural attacks: full BAB; Str (or Dex with Weapon Finesse); secondary attacks -5 (-2 with Multiattack) and ½ Str.
   const finesse = (out.finesseAlways || hasFeat(comp, 'Weapon Finesse')) && M('dex') > M('str');
   const multi = hasFeat(comp, 'Multiattack') || (out.multiattackSpecial && out.attacks.reduce((n, a) => n + a.count, 0) >= 3);
@@ -231,10 +241,11 @@ function finish(out, comp) {
     total += gear.skill(name) + (bard && (ab === 'str' || ab === 'dex') ? bard.acp : 0) + (bard?.fx.skills[name] || 0); // items, the barding's check penalty and abilities
     if (name === 'Stealth') total += sz.stealth;
     if (name === 'Fly') total += sz.fly;
+    total += sumParts(extra.skill?.[name]);
     return { name, ranks: num(r), total, isClass };
   });
   out.skillRanksUsed = out.skills.reduce((n, s) => n + s.ranks, 0);
-  out.untrained = untrainedSkills(out, name => gearSkillParts(gear, name));
+  out.untrained = untrainedSkills(out, name => [...gearSkillParts(gear, name), ...(extra.skill?.[name] || [])]);
   out.featsUsed = (comp.feats || []).length;
   return out;
 }
@@ -273,12 +284,18 @@ function computeAnimal(comp, levels, data) {
   const level = Math.max(1, Math.min(20, num(comp.levelOverride) || auto || 1));
   const row = data.progression[level - 1];
   const sp = data.species.find(s => s.name === comp.species) || data.species.find(s => s.name === 'Wolf') || data.species[0];
-  const adv = sp.advance && level >= sp.advance.level ? sp.advance : null;
+  const arch = companionArchetype(comp, sp, level, row.hd), am = arch?.mods;
+  const advanced = !!sp.advance && level >= sp.advance.level;
+  const adv = advanced && !am?.advance ? sp.advance : null; // feytouched and precocious companions take something else instead
   const abilities = { ...sp.abilities };
+  if (advanced && am?.advance) for (const [a, d] of Object.entries(am.advance)) if (abilities[a] != null) abilities[a] += d;
+  if (am?.minInt) abilities.int = Math.max(abilities.int ?? 0, am.minInt);
+  if (am?.undead) { abilities.con = null; abilities.cha = 12; }
   if (adv) for (const [a, d] of Object.entries(adv.abilities || {})) if (abilities[a] != null && d != null) abilities[a] += d;
   abilities.str += row.strDex;
   abilities.dex += row.strDex;
-  const { list: specials, increases } = specialsUpTo(data.progression, level);
+  const { list: standard, increases } = specialsUpTo(data.progression, level);
+  const specials = arch ? standard.filter(x => !arch.replaced.has(x.toLowerCase())) : standard;
   (comp.increases || []).slice(0, increases).forEach(a => { if (a && abilities[a] != null) abilities[a] += 1; });
   const attacks = (adv?.attacks?.length ? adv.attacks : sp.attacks).map(a => ({ ...a }));
   const size = adv?.size || sp.size || 'Medium';
@@ -288,18 +305,26 @@ function computeAnimal(comp, levels, data) {
     for (const a of unicorn.boosts) if (a && abilities[a] != null) abilities[a] += 2;
     if (!attacks.some(x => /^gore$/i.test(x.name))) attacks.unshift({ name: 'Gore', count: 1, dice: unicorn.gore, secondary: false });
   }
+  // Senses an archetype adds, unless the species already has them
+  const base = [sp.specialQualities, adv?.specialQualities].filter(Boolean).join(', ');
+  const senses = [...new Set(am?.senses || [])].filter(x => !base.toLowerCase().includes(x.split(' ')[0]));
+  let speed = addLandSpeed(sp.speed, am?.landSpeed || 0);
+  for (const mv of am?.moves || []) speed = addMove(speed, mv);
   const out = {
     kind: 'animal', level, autoLevel: auto, species: sp, advanced: !!adv, size,
-    speed: sp.speed, abilities, hd: row.hd, hdAvg: 4.5, hdDie: 8, bab: row.bab,
-    saves: { fort: row.fort, ref: row.ref, will: row.will }, natural: sp.natural + (adv?.natural || 0) + row.natural + featCount(comp, 'Improved Natural Armor'),
-    attacks, specials, increases, skillRanks: row.skills, featSlots: row.feats, bonusTricks: row.tricks, multiattackSpecial: specials.some(s => /multiattack/i.test(s)),
-    qualities: [sp.specialQualities, adv?.specialQualities, unicorn && 'speaks and understands Sylvan, horn sheds light at will (unicorn mount)'].filter(Boolean).join(', '),
+    speed, abilities, archetype: arch, hpAbility: am?.undead ? 'cha' : 'con', bardingTraining: am?.barding || null,
+    extra: am ? { init: am.init, cmd: am.cmd, skill: am.skill } : null, hd: row.hd, hdAvg: 4.5, hdDie: 8, bab: row.bab,
+    saves: { fort: row.fort, ref: row.ref, will: row.will }, natural: sp.natural + (adv?.natural || 0) + row.natural + (am?.natural || 0) + featCount(comp, 'Improved Natural Armor'),
+    attacks, specials, increases, skillRanks: row.skills, featSlots: row.feats, bonusTricks: am?.tricks ? am.tricks(row.tricks) : row.tricks, multiattackSpecial: specials.some(s => /multiattack/i.test(s)),
+    qualities: [base, ...senses, ...(am?.qualities || []), unicorn && 'speaks and understands Sylvan, horn sheds light at will (unicorn mount)'].filter(Boolean).join(', '),
     unicorn,
-    specialAttacks: [sp.specialAttacks, adv?.specialAttacks].filter(Boolean).join(', '),
-    bonusFeats: [sp.bonusFeat, adv?.bonusFeat].filter(Boolean).join(', '),
-    classSkills: ANIMAL_SKILLS,
+    specialAttacks: [sp.specialAttacks, adv?.specialAttacks, ...(am?.specialAttacks || [])].filter(Boolean).join(', '),
+    bonusFeats: [sp.bonusFeat, adv?.bonusFeat, ...(am?.bonusFeats || [])].filter(Boolean).join(', '),
+    classSkills: arch ? [...new Set([...ANIMAL_SKILLS, ...arch.classSkills])] : ANIMAL_SKILLS,
   };
-  return finish(out, comp);
+  finish(out, comp);
+  for (const fn of am?.after || []) out.specialAttacks = [out.specialAttacks, fn(out)].filter(Boolean).join(', ');
+  return out;
 }
 
 function computeFamiliar(comp, levels, data, master) {
@@ -407,7 +432,7 @@ function computeEidolon(comp, levels, data) {
 export function newCompanion(kind, data) {
   const base = { id: Math.random().toString(36).slice(2, 10), kind, name: '', levelOverride: '', increases: [], feats: [], skills: {},
     extraClassSkills: [], hpMisc: 0, acMisc: 0, attackMisc: 0, tricks: '', notes: '', barding: null, items: [] };
-  if (kind === 'animal') return { ...base, name: 'Animal companion', species: 'Wolf' };
+  if (kind === 'animal') return { ...base, name: 'Animal companion', species: 'Wolf', archetype: '', archChoice: '' };
   if (kind === 'eidolon') return { ...base, name: 'Eidolon', form: data?.eidolon?.forms?.[0]?.name || 'Biped', evolutions: [] };
   if (kind === 'familiar') return { ...base, name: 'Familiar', species: data?.familiar?.species?.[0]?.name || 'Cat', template: '' };
   return { ...base, name: 'Companion', statblock: '' };

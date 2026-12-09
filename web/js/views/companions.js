@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { state, changed } from '../app.js';
 import { classLevels, sign, num } from '../calc.js';
 import { computeCompanion, newCompanion, withCompanionSources, ANIMAL_SKILLS, EIDOLON_SKILLS, skillAbility } from '../companions.js';
+import { COMPANION_ARCHETYPES } from '../comparchetypes.js';
 import { computeCreature, newCreatureCompanion } from '../creaturecomp.js';
 import { statBlockHtml } from '../summons.js';
 import { safeHtml } from '../safehtml.js';
@@ -311,16 +312,30 @@ function topPanels(comp, s, p, ed = {}) {
         <p class="small muted">Hit points are half the master’s, attacks use the master’s base attack bonus, and saves and skill ranks are the better of the familiar’s or the master’s. Feats and conditional skill bonuses (such as Skill Focus) are shown as printed. Improved Familiar kinds and the celestial, entropic, fiendish and resolute archetypes are calculated; other changes (such as the Evolved Familiar feat) aren’t, so note them below.</p>` : ''}
       ${s.abilityNotes?.length ? `<h4>Special abilities</h4>${s.abilityNotes.map(a => `<div class="small"><b>${esc(a.name)}.</b> ${safeHtml(a.html)}</div>`).join('')}` : ''}
       ${s.specials.length ? `<h4>Special abilities</h4><div class="chips">${s.specials.map(x => `<a href="#" class="chip ref" data-entry="${esc(x.replace(/ \d+$/, ''))}" data-cat="Class Feature">${esc(x)}</a>`).join('')}</div>` : ''}
+      ${archetypeBlock(s)}
       <h4>Skills</h4><div class="stat-row">${skillTiles(s).map(k => stat(esc(k.name), rb(k.total, k.name, k.parts || skillParts(k)))).join('')}</div>
       ${untrainedBlock(comp, s, rb)}
     </section>${ed.cards || ''}</div>`;
+}
+
+/** The animal companion's archetype: what it has now, what is still to come, and what it gave up. */
+function archetypeBlock(s) {
+  const a = s.archetype;
+  if (!a) return '';
+  const line = x => `<div class="small${x.gained ? '' : ' muted'}"><b>${esc(x.name)}${x.now ? ` ${esc(x.now)}` : ''}</b>${x.gained ? '' : ` <span class="dim">(at ${ord(x.level)} level)</span>`}. ${esc(x.text)}</div>`;
+  return `<h4>${esc(a.name)} archetype <span class="small muted">${esc(a.source)}${a.choice ? ` · ${esc(a.choice.toLowerCase())}` : ''}</span></h4>
+    ${a.warnings.map(w => `<p class="small warn">${esc(w)}</p>`).join('')}
+    ${a.features.map(line).join('')}
+    ${a.replaced.size ? `<p class="small muted">Replaces ${esc([...a.replaced].join(', '))}.</p>` : ''}
+    ${a.notes.length ? `<p class="small muted">${esc(a.notes.join('. '))}.</p>` : ''}
+    ${a.feats.length ? `<p class="small muted">May also take: ${esc(a.feats.join(', '))}.</p>` : ''}`;
 }
 
 /** What the hit points are made of, from the stat block: the dice, or whose they are. */
 function hpNote(s) {
   if (s.kind === 'familiar') return ''; // the At a glance panel already says whose they are
   if (s.kind === 'creature') return s.hpText ? `Stat block: ${esc(s.hpText)}` : '';
-  return `${s.hd}d${s.hdDie}${s.mods?.con ? sign(s.mods.con * s.hd) : ''} hit dice`;
+  return `${s.hd}d${s.hdDie}${s.hpBonus ? sign(s.hpBonus) : ''} hit dice`;
 }
 /** Special qualities as the stat block lists them. A familiar's abilities are already chips, so only what they do not repeat is left. */
 function qualitiesText(s) {
@@ -363,7 +378,7 @@ function extras(comp, s) {
 /** Short facts shown as chips: size and type, level, hit dice, senses, space and reach. */
 function glance(s) {
   if (s.kind === 'creature') return [`${s.size} ${s.type}`, `CR ${s.cr || '—'}`, `${s.hd} HD`, ...(s.senses ? [s.senses] : []), ...(s.space || s.reach ? [`Space ${s.space || '—'}, reach ${s.reach || '—'}`] : []), ...(s.aura ? [`Aura ${s.aura}`] : []), ...(s.languages ? [`Speaks ${s.languages}`] : [])];
-  const type = s.kind === 'animal' ? 'animal' : s.kind === 'familiar' ? s.type : 'outsider';
+  const type = s.kind === 'animal' ? (s.archetype?.mods.undead ? 'undead' : 'animal') : s.kind === 'familiar' ? s.type : 'outsider';
   const out = [`${s.size} ${type}`, `${s.kind === 'familiar' ? 'Master level' : 'Level'} ${s.level}`, `${s.hd} HD`];
   if (s.kind === 'familiar') {
     if (s.template) out.push(`${s.template.name} archetype`);
@@ -455,7 +470,9 @@ function buildEditors(comp, s, p, { data, levels }) {
   const skillNames = [...new Set([...classSkills.filter(x => !x.includes('(') || x.startsWith('Knowledge')), ...Object.keys(comp.skills || {})])];
   const strip = `<div class="comp-strip">
       ${isAnimal
-        ? `<label>Species ${select(`${p}.species`, comp.species, data.animal.species.map(x => [x.name, `${x.name} (${x.size})`]))}</label>`
+        ? `<label>Species ${select(`${p}.species`, comp.species, data.animal.species.map(x => [x.name, `${x.name} (${x.size})`]))}</label>
+          <label>Archetype ${select(`${p}.archetype`, comp.archetype || '', [['', 'None'], ...COMPANION_ARCHETYPES.map(x => [x.name, x.name])])}</label>
+          ${s.archetype?.def.choice ? `<label>${esc(s.archetype.def.choice.label)} ${select(`${p}.archChoice`, s.archetype.choice, [['', 'choose…'], ...s.archetype.def.choice.options.map(x => [x, x])])}</label>` : ''}`
         : `<label>Base form ${select(`${p}.form`, comp.form, data.eidolon.forms.map(x => [x.name, `${x.name} (${x.source})`]))}</label>`}
       <label>${isAnimal ? 'Effective druid level' : 'Summoner level'} ${bind(`${p}.levelOverride`, comp.levelOverride, { type: 'num', ph: String(s.autoLevel || 1) })}</label>
       <span class="small muted">${levelNote}</span>
@@ -580,7 +597,7 @@ function evolutionsBlock(comp, s, data, p) {
 function statBlock(comp, s) {
   const M = a => (s.mods[a] == null ? '—' : sign(s.mods[a]));
   const ab = a => `${a[0].toUpperCase() + a.slice(1)} ${s.abilities[a] ?? '—'}`;
-  const typ = s.kind === 'animal' ? 'animal' : s.kind === 'familiar' ? s.type : 'outsider';
+  const typ = s.kind === 'animal' ? (s.archetype?.mods.undead ? 'undead' : 'animal') : s.kind === 'familiar' ? s.type : 'outsider';
   const fam = s.kind === 'familiar';
   return `<div class="statblock">
     <p><b style="font-size:15px">${esc(comp.name || (s.kind === 'animal' ? s.species.name : 'Eidolon'))}</b>
@@ -602,7 +619,7 @@ function statBlock(comp, s) {
     <p><b>Base Atk</b> ${sign(s.bab)}; <b>CMB</b> ${sign(s.cmb)}; <b>CMD</b> ${s.cmd}</p>
     <p><b>Feats</b> ${esc([...(comp.feats || []).map(f => f.name), s.bonusFeats].filter(Boolean).join(', ') || '—')}</p>
     <p><b>Skills</b> ${esc(s.skills.map(x => `${x.name} ${sign(x.total)}`).join(', ') || '—')}</p>
-    ${fam ? `<p><b>SQ</b> ${linkTerms([...s.specials, s.qualities].filter(Boolean).join(', ').toLowerCase())}</p>` : s.kind === 'animal' ? `<p><b>SQ</b> ${linkTerms([...s.specials.filter(x => !/evasion|devotion/i.test(x)), s.qualities].filter(Boolean).join(', ').toLowerCase())}</p>`
+    ${fam ? `<p><b>SQ</b> ${linkTerms([...s.specials, s.qualities].filter(Boolean).join(', ').toLowerCase())}</p>` : s.kind === 'animal' ? `<p><b>SQ</b> ${linkTerms([...s.specials.filter(x => !/evasion|devotion/i.test(x)), ...(s.archetype?.features.filter(x => x.gained).map(x => x.name + (x.now ? ` ${x.now}` : '')) || []), s.qualities].filter(Boolean).join(', ').toLowerCase())}</p>`
       : `<p><b>SQ</b> ${linkTerms(s.specials.join(', ').toLowerCase())}</p>
          <p><b>Evolutions</b> ${esc([...s.free, ...(comp.evolutions || []).map(e => e.name.toLowerCase() + (e.choice ? ` (${e.choice})` : ''))].join(', '))}</p>`}
     ${s.kind === 'animal' && comp.tricks ? `<p><b>Tricks</b> ${esc(comp.tricks)}</p>` : ''}

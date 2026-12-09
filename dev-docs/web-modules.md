@@ -39,6 +39,7 @@ Vanilla ES modules, no build step, no framework. Most rules modules are pure (no
 ## Companions
 
 - `companions.js`: animal companion, eidolon and familiar stat blocks from `data/companions.json`. The UI is `views/companions.js` (the sheet's Companions tab).
+- `comparchetypes.js`: the 21 animal companion archetypes, written by hand (not from the data pipeline). `comp.archetype` is its name and `comp.archChoice` its one pick (terrain, energy, element). `companionArchetype()` returns the features, the standard abilities replaced and a `mods` object that `computeAnimal` applies; a new number goes into `mods` there, never into the view. Conditional bonuses stay as text.
 - `creaturecomp.js` (companions from the creature list), `compgear.js` (barding and worn items), `tricks.js` (Handle Animal tricks), `summons.js`.
 
 ## Small helpers

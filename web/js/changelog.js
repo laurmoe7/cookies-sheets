@@ -14,6 +14,8 @@ export const CHANGELOG = [
       'Inventory: clicking a wand’s or staff’s name in Class resources & trackers opens it on the right, to roll or use its spells and read what it does. ▴ minimizes its row to a chip with its name and count (click it to bring the counter back).',
       'Class abilities: clicking a pool’s name in Class resources & trackers (lay on hands, smite evil, rage…) opens the ability on the right with its Roll, uses and Use button, like on the Spells tab.',
       'Class abilities: a paladin’s lay on hands lists the mercies it carries (from 3rd level), with Choose mercies to pick them by level; until then they are read from the level-up notes. Greater Mercy adds its +1d6 heal to the roll.',
+      'Companions: an animal companion can take an archetype (Ambusher, Charger, Draconic, Racer and 17 more). Pick it next to the species.',
+      'Companions: an archetype takes off the abilities it replaces, lists its own with the level each arrives, and works out its numbers (speed, natural armor, initiative, skills, bonus tricks, barding, resistances).',
       'Companions: an Untrained skills fold-out under a companion’s Skills lists every other skill it can try without ranks (Acrobatics, Climb, Swim…), each one click to roll.',
       'Companions: a roll modifier you set for yourself (a range increment, a kept −2…) no longer comes off your companion’s rolls too. Each companion keeps its own, and its roll window no longer talks about your buffs.',
     ],
