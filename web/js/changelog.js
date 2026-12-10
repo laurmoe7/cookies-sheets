@@ -5,6 +5,12 @@
 
 export const CHANGELOG = [
   {
+    version: '1.4.2', next: true,
+    items: [
+      'Sounds: a sixth built-in damage sound (a pufferfish). Switch it off in Options, Sound, like the others.',
+    ],
+  },
+  {
     version: '1.4.1', date: '2026-12-10',
     items: [
       'Custom: a new Custom tab for your campaign’s own rules. Make your own pages (Mythic, Boons, House rules…), start from a ready-made one (Hero points, Mythic, Sanity, Honor, Fame & prestige, House rules), or open a page another player shared.',

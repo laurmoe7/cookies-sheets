@@ -10,7 +10,7 @@ const BUILT_IN = {
   levelUp: ['sounds/level-up.ogg'],
   heal: ['sounds/heal.ogg'],
   fullHeal: ['sounds/full-heal.ogg'],
-  hit: ['sounds/hit-1.mp3', 'sounds/hit-2.ogg', 'sounds/hit-3.ogg', 'sounds/hit-4.ogg', 'sounds/hit-5.mp3'],
+  hit: ['sounds/hit-1.mp3', 'sounds/hit-2.ogg', 'sounds/hit-3.ogg', 'sounds/hit-4.ogg', 'sounds/hit-5.mp3', 'sounds/hit-6.mp3'],
 };
 const BUILT_IN_GAIN = 0.65; // the built-in files are levelled to this; added files play at the slider's level
 
