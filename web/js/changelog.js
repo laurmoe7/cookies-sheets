@@ -7,6 +7,7 @@ export const CHANGELOG = [
   {
     version: '1.4.2', next: true,
     items: [
+      'Characters: going back to the oldest of a character’s five earlier saves works again (it failed, and that save was lost).',
       'Sounds: a sixth built-in damage sound (a pufferfish). Switch it off in Options, Sound, like the others.',
     ],
   },

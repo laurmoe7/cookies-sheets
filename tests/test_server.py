@@ -343,6 +343,25 @@ class HttpApi(unittest.TestCase):
         self.assertIn('v4', [h['name'] for h in hist()], 'going back keeps the save it replaced')
         self.assertEqual(self.call('/api/character/revert?file=nope.json', method='POST')[0], 500)
 
+    def test_the_oldest_copy_can_be_put_back_when_history_is_full(self):
+        # Going back first copies the current save into .history. With HISTORY_KEEP copies there already, that used to clear out
+        # the oldest as one too many: the very copy being put back, so it failed and the copy was gone.
+        cid = app.save_character({'name': 'now'})['id']
+        for i in range(app.HISTORY_KEEP):
+            with open(os.path.join(app.HISTORY_DIR, f'{cid}-{100 + i}.json'), 'w', encoding='utf-8') as f:
+                json.dump({'id': cid, 'name': f'old{i}'}, f)
+        self.assertEqual(self.call(f'/api/character/revert?file={cid}-100.json', method='POST')[0], 200)
+        self.assertEqual(app.load_character(cid)['name'], 'old0')
+        names = [fn for _, fn in app._history_of(cid)]
+        self.assertEqual(len(names), app.HISTORY_KEEP, 'the copy put back is used up; the save it replaced takes its place')
+        self.assertNotIn(f'{cid}-100.json', names)
+
+    def test_a_save_that_is_not_a_character_is_refused(self):
+        for body in ([1], 'x', 5):
+            status, r = self.call('/api/character', body)
+            self.assertEqual(status, 500)
+            self.assertEqual(r['error'], 'That is not a character.')
+
     def test_history_is_pruned(self):
         cid = app.save_character({'name': 'p'})['id']
         for i in range(app.HISTORY_KEEP + 3):

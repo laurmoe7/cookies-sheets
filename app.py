@@ -94,8 +94,9 @@ PRESENCE = Presence()
 
 def app_settings():
     """The settings the page can change that the app needs before any page exists: where it opens (its own window, or the web browser)."""
-    v = read_settings().get('openIn')
-    return dict(openIn=v if v in OPEN_IN else 'window', autoQuit=read_settings().get('autoQuit') is not False)
+    s = read_settings()
+    v = s.get('openIn')
+    return dict(openIn=v if v in OPEN_IN else 'window', autoQuit=s.get('autoQuit') is not False)
 
 
 def set_app_settings(body):
@@ -163,6 +164,7 @@ def log_error(text):
             f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + text.rstrip() + '\n')
     except OSError:
         pass
+
 
 DB_PATH = os.environ.get('PF_DB') or os.path.join(DATA, 'pf1e.db')
 
@@ -441,9 +443,10 @@ def _history_of(cid):
     return sorted(out, reverse=True)
 
 
-def _snapshot(cid, path, force=False):
+def _snapshot(cid, path, force=False, spare=''):
     """Copies the file now on disk into .history before it is overwritten, so a bad save can be undone. Saving is frequent
-    (every edit), so unless forced this only happens when the newest copy is older than HISTORY_EVERY."""
+    (every edit), so unless forced this only happens when the newest copy is older than HISTORY_EVERY. `spare` is a history file
+    that must not be cleared out as one too many (the one being put back)."""
     if not os.path.exists(path):
         return
     now = int(time.time())
@@ -452,12 +455,14 @@ def _snapshot(cid, path, force=False):
         return
     os.makedirs(HISTORY_DIR, exist_ok=True)
     shutil.copy2(path, os.path.join(HISTORY_DIR, f'{cid}-{now}.json'))
-    for _, fn in _history_of(cid)[HISTORY_KEEP:]:
+    for _, fn in [h for h in _history_of(cid) if h[1] != spare][HISTORY_KEEP:]:
         os.remove(os.path.join(HISTORY_DIR, fn))
 
 
 @_locked
 def save_character(c):
+    if not isinstance(c, dict):
+        raise ValueError('That is not a character.')
     os.makedirs(CHAR_DIR, exist_ok=True)
     if not c.get('id'):
         c['id'] = uuid.uuid4().hex[:12]
@@ -509,10 +514,18 @@ def revert_character(fn):
     src = os.path.join(HISTORY_DIR, fn)
     with open(src, encoding='utf-8') as f:
         c = json.load(f)
+    if not isinstance(c, dict):
+        raise ValueError('bad file')
     c['id'] = m.group(1)
-    _snapshot(c['id'], _char_path(c['id']), force=True)
-    os.remove(src)
-    return save_character(c)
+    # The copy being put back stays until the save is done: making room for the new copy must not delete it (it is the oldest when
+    # there are HISTORY_KEEP of them), and a save that fails must not lose it.
+    _snapshot(c['id'], _char_path(c['id']), force=True, spare=fn)
+    r = save_character(c)
+    try:
+        os.remove(src)
+    except OSError:
+        pass
+    return r
 
 
 def load_character(cid):
@@ -591,6 +604,7 @@ def storage_info():
                 locked=bool(os.environ.get('PF_CHAR_DIR')), count=count, missing=CHAR_DIR_MISSING)
 
 
+@_locked
 def set_char_dir(path='', copy=True):
     """Saves characters in another folder from now on ('' = back to the default). With `copy`, the characters, earlier saves and deleted characters already
     in the old folder are copied over (nothing is overwritten, and the old folder is left as it was). Returns storage_info() plus how many were copied."""
@@ -757,7 +771,7 @@ def post_discord(body):
     name = str(body.get('username') or '').strip()
     if name:
         payload['username'] = name[:80]
-    req = urllib.request.Request(url + ('&' if '?' in url else '?') + 'wait=false', data=json.dumps(payload).encode('utf-8'),
+    req = urllib.request.Request(url + '?wait=false', data=json.dumps(payload).encode('utf-8'),
                                  headers={'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (CookiesSheets, 1.0)'})
     try:
         with urllib.request.urlopen(req, timeout=15):
@@ -927,6 +941,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _length(self, limit, what='That request'):
         n = int(self.headers.get('Content-Length') or 0)
         if n < 0 or n > limit:  # a negative length would make read() wait for the connection to close
+            self.close_connection = True  # the body is not read, so the next request on this connection would start in the middle of it
             raise ValueError(f'{what} is too big.')
         return n
 
@@ -1065,6 +1080,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self.headers.get('Sec-Fetch-Site') not in ('cross-site', 'same-site')
 
     def _refuse(self):
+        self.close_connection = True  # a refused POST's body is not read; it must not be taken for the next request
         if self.path.startswith('/api/'):
             self._json({"error": "Only Cookie's Sheets itself may use this server."}, 403)
         else:
