@@ -5,7 +5,7 @@
 
 export const CHANGELOG = [
   {
-    version: '1.4.1', next: true,
+    version: '1.4.1', date: '2026-12-10',
     items: [
       'Custom: a new Custom tab for your campaign’s own rules. Make your own pages (Mythic, Boons, House rules…), start from a ready-made one (Hero points, Mythic, Sanity, Honor, Fame & prestige, House rules), or open a page another player shared.',
       'Custom: attributes, as on a Roll20 sheet: numbers of your own with − and ＋ and an optional maximum (Mythic tier 3, Sanity 40 / 60), which a rest can refill. 📌 shows one on the Overview, in Class resources & trackers.',
