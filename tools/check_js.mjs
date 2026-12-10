@@ -1,4 +1,4 @@
-// Syntax-checks every UI module (and the tests) without running them.  Usage: npm run check
+// Syntax-checks every UI module, the dev tools and the tests without running them.  Usage: npm run check
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +14,7 @@ const walk = dir => {
   }
 };
 walk(join(root, 'web', 'js'));
+walk(join(root, 'web', 'dev'));
 walk(join(root, 'tests'));
 
 let bad = 0;

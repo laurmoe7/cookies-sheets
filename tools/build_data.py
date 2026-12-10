@@ -7,7 +7,6 @@ Sources (Open Game License content):
 Run:  python tools/build_data.py
 """
 import csv
-import glob
 import html
 import json
 import os

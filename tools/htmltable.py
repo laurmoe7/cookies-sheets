@@ -1,6 +1,5 @@
 """Minimal HTML table parser that understands rowspan/colspan headers."""
 from html.parser import HTMLParser
-import html as htmllib
 import re
 
 
